@@ -28,7 +28,7 @@ function loadPackage() {
             // try the next path (dist/ vs build-test/src/)
         }
     }
-    return { name: "openchamber-mcp", version: "0.1.0" };
+    return { name: "openchamber-mcp", version: "0.2.0" };
 }
 const pkg = loadPackage();
 export function createServer(config, deps) {

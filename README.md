@@ -13,7 +13,7 @@ to clone every repo in the `acme` GitHub org into `~/projects/acme-audit` and st
 
 **Status:** usable; see PLAN.md for scope.
 
-See docs/opencode-api.md for the OpenCode routes used and docs/openchamber.md for how projects appear in OpenChamber.
+See docs/opencode-api.md for the OpenCode routes used, docs/openchamber.md for how projects appear in OpenChamber, and docs/docker.md for the Docker deployment.
 
 ## Why
 
@@ -193,6 +193,13 @@ named in the unit, and run:
 ```bash
 systemctl --user enable --now openchamber-mcp
 ```
+
+### Docker
+
+Runs HTTP mode in a container on the same host with host networking and `127.0.0.1` only.
+Copy `.env.example` to `.env`, fill it in, then run `docker compose up -d`; see [docs/docker.md](docs/docker.md)
+for every value, updates, logs and tunnel/proxy access.
+The image has not been built or run by this project yet.
 
 ## Security
 

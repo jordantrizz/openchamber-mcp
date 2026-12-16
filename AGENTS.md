@@ -26,3 +26,5 @@ Tests compile to build-test/ (gitignored) via tsconfig.test.json; dist/ is the b
 - Tool descriptions are part of the product: say what the tool does, its limits, and give one example input.
 - This repo is public. Never commit hostnames, internal URLs, tokens, client names or real org names other than examples like `acme`.
 - Commit messages: short imperative summary line, then why.
+- `dist/` is committed; after any `src/` change run `npm run build` and commit `dist/` with it; `npm run build:check` must pass.
+- Docker: `compose.yaml` keeps `network_mode: host`, `MCP_HTTP_HOST: 127.0.0.1`, the same-path `PROJECTS_DIR` mount and no secret values; `test/docker.test.ts` guards this. Agents do not build, pull or start images or containers here unless the user asks; `docker compose --env-file .env.example config` is the allowed check.

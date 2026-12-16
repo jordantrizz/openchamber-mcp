@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.2.0] - 2026-12-16
+
+### Added
+
+- Docker deployment: `Dockerfile`, `compose.yaml`, `.env.example`, `.dockerignore`, `scripts/healthcheck.mjs`, `docs/docker.md`, with offline checks in `test/docker.test.ts` and `test/healthcheck.test.ts`. The Docker image is untested at runtime (not built or run yet).
+
+### Fixed
+
+- `npm run build:check` now fails on new untracked and stale files in `dist/`; `npm run build` keeps `dist/index.js` executable.
+
 ## [0.1.0] - 2026-12-16
 
 First release.

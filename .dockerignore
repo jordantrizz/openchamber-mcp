@@ -1,0 +1,8 @@
+# Only package.json, package-lock.json, dist/ and scripts/healthcheck.mjs
+# are copied into the image; keep everything else out of the context.
+*
+!package.json
+!package-lock.json
+!dist/
+!dist/**
+!scripts/healthcheck.mjs

@@ -1,0 +1,36 @@
+# openchamber-mcp in Docker, next to OpenCode/OpenChamber on the same host.
+# Values come from .env (copy .env.example). See docs/docker.md.
+name: oc-openchamber-mcp
+
+services:
+  openchamber-mcp:
+    build: .
+    image: openchamber-mcp:local
+    container_name: oc-openchamber-mcp
+    # OpenCode and OpenChamber listen on the host's loopback, so the
+    # container shares the host network. No ports are published.
+    network_mode: host
+    user: "${HOST_UID:?set HOST_UID in .env}:${HOST_GID:?set HOST_GID in .env}"
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MCP_TRANSPORT: http
+      # Fixed: the MCP endpoint only listens on the host's loopback.
+      MCP_HTTP_HOST: 127.0.0.1
+      MCP_HTTP_PORT: "${MCP_HTTP_PORT:-3333}"
+      PROJECTS_DIR: "${PROJECTS_DIR:?set PROJECTS_DIR in .env}"
+      HOME: /tmp
+    volumes:
+      # Same absolute path inside and outside, so paths the MCP returns
+      # are paths OpenCode can open.
+      - "${PROJECTS_DIR:?set PROJECTS_DIR in .env}:${PROJECTS_DIR:?set PROJECTS_DIR in .env}"
+    labels:
+      opencode.project: openchamber-mcp
+    healthcheck:
+      test: ["CMD", "node", "/app/scripts/healthcheck.mjs"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3

@@ -14,10 +14,13 @@ npm run build      # tsc -> dist/
 npm test           # node --test, no network access
 ```
 
+Tests compile to build-test/ (gitignored) via tsconfig.test.json; dist/ is the build output.
+
 ## Rules
 - TypeScript, strict mode, ES modules. Keep dependencies minimal: `@modelcontextprotocol/sdk` and `zod`; no others without a good reason written in the PR or commit.
 - Run `git` and `gh` with `execFile` and argument arrays. Never build a shell command string from user input.
 - Every filesystem path goes through `src/paths.ts` and must stay inside `PROJECTS_DIR`. Never delete or overwrite an existing folder.
+- src/paths.ts: resolveInside() for every input path, assertAbsent() before creating a folder, safeName() for folder names.
 - Never log, print or return `GH_TOKEN`, OpenCode passwords or tokens. Strip credentials from remote URLs in any output.
 - Tests use a temp `PROJECTS_DIR` and local bare git repos as remotes, and a fake OpenCode HTTP server. No real network calls in tests.
 - Tool descriptions are part of the product: say what the tool does, its limits, and give one example input.

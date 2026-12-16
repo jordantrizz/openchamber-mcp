@@ -1,0 +1,23 @@
+# ~/.config/systemd/user/openchamber-mcp.service
+# Install: cp examples/openchamber-mcp.service ~/.config/systemd/user/
+#          systemctl --user enable --now openchamber-mcp
+
+[Unit]
+Description=openchamber-mcp (Streamable HTTP)
+After=network-online.target
+
+[Service]
+Type=simple
+# Required keys in %h/.config/openchamber-mcp/env:
+#   MCP_TRANSPORT=http
+#   MCP_HTTP_TOKEN=<random-token>
+#   OPENCODE_URL=http://127.0.0.1:4096
+#   OPENCODE_SERVER_PASSWORD=<opencode-password>
+#   PROJECTS_DIR=/path/to/projects
+EnvironmentFile=%h/.config/openchamber-mcp/env
+ExecStart=/usr/bin/env node %h/openchamber-mcp/dist/index.js
+Restart=on-failure
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

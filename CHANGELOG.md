@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+## [0.1.0] - 2026-12-16
+
+First release.
+
+### Added
+
+- MCP server for OpenChamber and OpenCode with stdio and Streamable HTTP transports.
+- Git tools: `project_clone`, `project_list`, `project_pull` and `health`, with every path confined to `PROJECTS_DIR` and an optional `ALLOWED_OWNERS` list.
+- Background org cloning jobs: `org_clone`, `job_status` and `job_list`, with bounded concurrency and existing folders skipped.
+- OpenCode v2 session tools: `session_create`, `session_prompt`, `session_status`, `session_messages`, `session_abort` and `session_list`, with trimmed message output and OpenChamber project registration.
+- Combined flows: `org_audit` and `project_start`.
+- Streamable HTTP transport on `/mcp` requiring a bearer token (`MCP_TRANSPORT=http`, `MCP_HTTP_TOKEN`), returning `401` with `WWW-Authenticate: Bearer` without it and sharing jobs across requests.
+- Committed `dist/` so `npx -y github:jordantrizz/openchamber-mcp` runs without a build step or devDependencies.
+- Usage documentation for Claude Desktop, Claude Code, OpenCode, MCPHub and Streamable HTTP, a security section, and a systemd user unit example.
+- Acceptance driver `scripts/call-tool.mjs`, live acceptance against OpenCode and github.com, and an offline test suite.
+
+### Changed
+
+- Documented the OpenCode v2 HTTP routes and how OpenChamber registers project folders.

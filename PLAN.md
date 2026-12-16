@@ -66,8 +66,10 @@ Also confirm how OpenChamber lists projects: create a session in a new folder an
 - Paths outside `PROJECTS_DIR`, owners outside `ALLOWED_OWNERS`, and existing folders are refused with a clear message.
 - `npm test` passes without network access.
 
+Done when: verified 2026-12-16; see README.
+
 ## Open questions
 
 - License (MIT?). There's no license file yet.
-- Does OpenChamber pick up a folder as a project automatically once a session exists there? (Step 0 answers this.)
+- Does OpenChamber pick up a folder as a project automatically once a session exists there? (Step 0 answers this.) Answered in docs/openchamber.md.
 - Should the server also support other forges (Gitea, GitLab) later? Plan for it in the interface, don't build it now.

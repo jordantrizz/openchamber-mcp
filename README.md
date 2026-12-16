@@ -7,11 +7,13 @@ An MCP server that lets an AI assistant set up and drive coding work on an [Open
 - **Create a session in that folder and give it a first prompt**, so it shows up in OpenChamber ready to watch.
 - **Talk to running sessions**: send prompts, check status, read messages, abort.
 
-Example, from Claude or any MCP client:
+Example, from Claude or any MCP client: call `org_audit` with
+`{"owner": "acme", "dest": "~/projects/acme-audit", "prompt": "Audit these repos for security issues."}`
+to clone every repo in the `acme` GitHub org into `~/projects/acme-audit` and start a session there to audit them.
 
-> Clone every repo in the `acme` GitHub org into `~/projects/acme-audit` and start a session there to audit them for security issues.
+**Status:** usable; see PLAN.md for scope.
 
-> **Status:** planning. Nothing is implemented yet. See [`PLAN.md`](PLAN.md).
+See docs/opencode-api.md for the OpenCode routes used and docs/openchamber.md for how projects appear in OpenChamber.
 
 ## Why
 
@@ -33,34 +35,185 @@ OpenChamber UI
 
 openchamber-mcp runs **on the same machine as the OpenCode server**, because cloned files must land where OpenCode can open them.
 
-## Tools (planned)
+## Tools
 
-| Tool | What it does |
-|---|---|
-| `project_clone` | Clone one repo (URL or `owner/repo`) into the base folder. Optional branch, depth, folder name. |
-| `org_clone` | Clone every repo of a GitHub org or user into one folder. Filters: skip forks or archived repos, a name pattern, a limit. Reports cloned, skipped and failed repos. |
-| `project_list` | List project folders under the base folder, with git remote, branch and dirty state. |
-| `project_pull` | `git pull --ff-only` in a project (or every repo in an org folder). |
-| `session_create` | Create an OpenCode session in a folder, with an optional title, agent, model and first prompt. |
-| `session_prompt` | Send a prompt to an existing session. Optionally waits for it to finish. |
-| `session_status` | Status of one session or all sessions in a folder. |
-| `session_messages` | Recent messages from a session, trimmed to fit. |
-| `session_abort` | Stop a running session. |
-| `session_list` | Sessions for a folder or for everything. |
-| `health` | Checks the OpenCode server, git, gh and the base folder. |
+| Tool | Status | What it does |
+|---|---|---|
+| `project_clone` | available | Clone one repo (URL or `owner/repo`) into the base folder. Optional branch, depth, folder name. |
+| `org_clone` | available | Start a job that clones every matching repo of a GitHub org or user into one folder, three at a time. Filters: skip forks or archived repos, a name pattern, a limit. Returns a `job_id`. |
+| `org_audit` | available | Start a job that clones every matching repo of an org into a folder, then creates an OpenCode session there with the prompt (agent, model, title, and clone filters optional). The session starts even when some clones fail. Returns a `job_id`. |
+| `project_start` | available | Clone one repo into a folder and create an OpenCode session there with the prompt in one call; returns `{ path, remote, branch, commit, sessionId }`. |
+| `job_status` | available | State, progress and result (`cloned`, `skipped`, `failed`) of a background job. Jobs live in memory and are lost on restart. |
+| `job_list` | available | List background jobs with their state and progress, without results. |
+| `project_list` | available | List project folders under the base folder, with git remote, branch and dirty state. |
+| `project_pull` | available | `git pull --ff-only` in a project (or every repo in an org folder). |
+| `session_create` | available | Create an OpenCode session in a folder, with an optional title, agent, model and first prompt. Registers the folder with OpenChamber when `OPENCHAMBER_URL` and `OPENCHAMBER_TOKEN` are configured. |
+| `session_prompt` | available | Send a prompt to an existing session. Optionally waits for it to finish as a background job (`job_id`). |
+| `session_status` | available | Status of one session or all sessions in a folder. |
+| `session_messages` | available | Recent messages from a session, trimmed to fit. |
+| `session_abort` | available | Stop a running session. |
+| `session_list` | available | Sessions for a folder or for everything. |
+| `health` | available | Checks the OpenCode server, git, gh and the base folder. |
 
-## Configuration (planned)
+## Configuration
 
 | Variable | Meaning |
 |---|---|
 | `OPENCODE_URL` | OpenCode server URL, e.g. `http://127.0.0.1:4096` |
 | `OPENCODE_SERVER_USERNAME` / `OPENCODE_SERVER_PASSWORD` | Basic auth, if the server has it on |
 | `OPENCODE_TOKEN` | Bearer token, if used instead |
+| `OPENCODE_API` | OpenCode API generation: `v2` (default) or `v1` (not implemented) |
+| `OPENCHAMBER_URL` / `OPENCHAMBER_TOKEN` | OpenChamber URL and client bearer token. When both are set, `session_create` registers the new session folder through `POST /api/projects/session-directory`. The token is never returned. |
 | `PROJECTS_DIR` | Base folder for all clones. Default `~/projects`. Nothing is cloned outside it. |
+| `GIT_BASE_URL` | Git host base URL for `owner/repo` inputs and clone URLs. Default `https://github.com`. |
+| `GH_BIN` | Path or name of the `gh` executable. Default `gh`. |
+| `GITHUB_API_URL` | Base URL of the GitHub REST API used when `gh` is missing. Default `https://api.github.com`. |
+| `GIT_BIN` | Path or name of the `git` executable. Default `git`. |
 | `GH_TOKEN` | GitHub token for private repos and org listing. Stays on the host and is never returned by a tool. |
 | `ALLOWED_OWNERS` | Comma-separated GitHub orgs/users that may be cloned. Empty means any. |
 | `MCP_TRANSPORT` | `stdio` (default) or `http` |
+| `MCP_HTTP_HOST` | HTTP listen address for HTTP mode. Default `127.0.0.1`. |
 | `MCP_HTTP_PORT` / `MCP_HTTP_TOKEN` | Port and required bearer token for HTTP mode |
+
+## Usage
+
+No build step is needed: install the package directly from GitHub with
+`npx -y github:jordantrizz/openchamber-mcp` (the built `dist/` is committed).
+Replace placeholders such as `<token>`, `<opencode-url>`, `<opencode-password>`
+and `acme` with your values. Every tool in the table above is available to any
+client configured below.
+
+Example request, from Claude or any MCP client: "Clone every repo in `acme` into
+`~/projects/acme-audit` and start an audit session." That is the `org_audit` call:
+
+```json
+{"owner": "acme", "dest": "acme-audit", "prompt": "Audit these repos for security issues."}
+```
+
+### Claude Desktop
+
+Add this to `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "openchamber": {
+      "command": "npx",
+      "args": ["-y", "github:jordantrizz/openchamber-mcp"],
+      "env": {
+        "OPENCODE_URL": "<opencode-url>",
+        "OPENCODE_SERVER_PASSWORD": "<opencode-password>",
+        "PROJECTS_DIR": "~/projects",
+        "ALLOWED_OWNERS": "acme"
+      }
+    }
+  }
+}
+```
+
+Restart Claude Desktop after saving. The server runs over stdio on the same
+machine as OpenCode.
+
+### Claude Code
+
+Add the server with the CLI:
+
+```bash
+claude mcp add openchamber --env OPENCODE_URL=<opencode-url> --env OPENCODE_SERVER_PASSWORD=<opencode-password> --env PROJECTS_DIR=~/projects -- npx -y github:jordantrizz/openchamber-mcp
+```
+
+### OpenCode
+
+OpenCode V2 keeps local MCP servers under `mcp.servers` in `opencode.jsonc` (or
+`opencode.json`):
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "openchamber": {
+        "type": "local",
+        "command": ["npx", "-y", "github:jordantrizz/openchamber-mcp"],
+        "environment": {
+          "OPENCODE_URL": "<opencode-url>",
+          "OPENCODE_SERVER_PASSWORD": "{env:OPENCODE_SERVER_PASSWORD}",
+          "PROJECTS_DIR": "~/projects",
+          "ALLOWED_OWNERS": "acme"
+        }
+      }
+    }
+  }
+}
+```
+
+`{env:NAME}` is OpenCode's environment substitution; keep secrets in the
+environment rather than in the file. OpenCode reloads config changes without a
+restart.
+
+### MCPHub
+
+Add a stdio entry to `mcp_settings.json`:
+
+```json
+{
+  "mcpServers": {
+    "openchamber": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "github:jordantrizz/openchamber-mcp"],
+      "env": {
+        "OPENCODE_URL": "<opencode-url>",
+        "OPENCODE_SERVER_PASSWORD": "${OPENCODE_SERVER_PASSWORD}",
+        "PROJECTS_DIR": "~/projects",
+        "ALLOWED_OWNERS": "acme"
+      }
+    }
+  }
+}
+```
+
+MCPHub expands `${NAME}` from its process environment.
+
+### Streamable HTTP
+
+Run the server as a local HTTP service:
+
+```bash
+MCP_TRANSPORT=http MCP_HTTP_TOKEN=<token> npx -y github:jordantrizz/openchamber-mcp
+```
+
+The MCP endpoint is `http://127.0.0.1:3333/mcp` (override with
+`MCP_HTTP_HOST` / `MCP_HTTP_PORT`). Every request must send the header
+`Authorization: Bearer <token>`; requests without it get `401 Unauthorized`.
+For a persistent user service, copy `examples/openchamber-mcp.service` to
+`~/.config/systemd/user/`, create `~/.config/openchamber-mcp/env` with the keys
+named in the unit, and run:
+
+```bash
+systemctl --user enable --now openchamber-mcp
+```
+
+## Security
+
+- Every path is resolved and confined to `PROJECTS_DIR`; inputs with `..`, a
+  symlink escape or an absolute path outside it are refused.
+- `ALLOWED_OWNERS` restricts which GitHub owners can be cloned; leave it empty
+  to allow any owner.
+- Existing folders and repositories are never overwritten or deleted; a
+  conflicting target is refused with a clear message.
+- Tokens and passwords (`GH_TOKEN`, `OPENCODE_SERVER_PASSWORD`,
+  `OPENCHAMBER_TOKEN`, `MCP_HTTP_TOKEN`) are never returned or logged.
+- HTTP mode requires `MCP_HTTP_TOKEN` and binds to `127.0.0.1` by default; the
+  example systemd unit also sets `NoNewPrivileges=yes`.
+
+## Development
+
+```bash
+npm install
+npm run build
+npm test
+```
 
 ## Support
 

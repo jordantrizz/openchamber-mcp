@@ -39,6 +39,12 @@ test("compose.yaml runs as the host user, restarts and has a healthcheck", () =>
   assert.match(compose, /^\s+healthcheck:$/m);
 });
 
+test("compose.yaml builds from CONTROL_CODE_DIR for split installs", () => {
+  const compose = read("compose.yaml");
+  assert.match(compose, /^\s+context: \$\{CONTROL_CODE_DIR:-\.\}$/m);
+  assert.match(compose, /^\s+dockerfile: Dockerfile$/m);
+});
+
 test("compose.yaml holds no secret values", () => {
   const compose = read("compose.yaml");
   for (const key of SECRET_KEYS) {

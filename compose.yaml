@@ -4,7 +4,9 @@ name: oc-openchamber-mcp
 
 services:
   openchamber-mcp:
-    build: .
+    build:
+      context: ${CONTROL_CODE_DIR:-.}
+      dockerfile: Dockerfile
     image: openchamber-mcp:local
     container_name: oc-openchamber-mcp
     # OpenCode and OpenChamber listen on the host's loopback, so the

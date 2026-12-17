@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.3.0] - 2026-12-17
+
+### Added
+
+- `control.sh` Docker operations script copied from the `lmt-skills-docker-control-sh` skill, `compose.yaml` builds from `${CONTROL_CODE_DIR:-.}` for split installs, runtime files ignored in `.gitignore`, and a README "Docker operations" section.
+
+### Known limitation
+
+- `control.sh` shifts `APP_PORT` for worktree instances, but `compose.yaml` listens on `MCP_HTTP_PORT`, so run one instance per host.
+
 ## [0.2.0] - 2026-12-16
 
 ### Added

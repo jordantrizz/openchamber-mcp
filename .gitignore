@@ -1,5 +1,9 @@
 node_modules/
 .env
 *.log
+.port
+.tunnel-url
+.tunnel.pid
+.tunnel.pid.log
 /plans
 build-test/

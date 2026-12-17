@@ -40,7 +40,12 @@ OpenChamber accepts a client bearer token on its API (see `docs/openchamber.md`)
 
 ## Build and run
 
-On your server:
+For everyday operations use `./control.sh` (`./control.sh help`): first-time
+`./control.sh create dev`, then `./control.sh status`, `./control.sh logs`,
+`./control.sh rebuild` and `./control.sh stop`. The README "Docker operations"
+section lists the full command surface.
+
+Or run Compose directly on your server:
 
 ```bash
 docker compose build
@@ -57,6 +62,8 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:3333/mcp
 This prints `401` without a token. These commands have not been run by this project yet.
 
 ## Update, logs, stop
+
+`./control.sh rebuild`, `./control.sh logs`, `./control.sh stop`, or directly:
 
 ```bash
 git pull && docker compose build && docker compose up -d

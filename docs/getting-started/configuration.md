@@ -50,6 +50,8 @@ guide](../docker.md#troubleshooting-health) shows sample lines.
 | `OPENCHAMBER_URL` | unset | OpenChamber base URL. |
 | `OPENCHAMBER_TOKEN` | unset | OpenChamber client bearer token. When both `OPENCHAMBER_URL` and `OPENCHAMBER_TOKEN` are set, `session_create` registers the new session folder through `POST /api/projects/session-directory`. The token is never returned. |
 
+Create the client token with `./scripts/oc-generate-token.sh`: by default it asks for the OpenChamber password, or pass `--pair` to mint and redeem a single-use link through the local `openchamber connect-url` CLI instead; both verify the token, back up `.env`, write `OPENCHAMBER_TOKEN` and fill `OPENCHAMBER_URL` when it is empty. See [OpenChamber client token](../docker.md#openchamber-client-token) for its options and pairing details.
+
 ## GitHub and git
 
 | Variable | Default | Purpose |

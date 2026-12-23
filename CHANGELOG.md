@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.3.2] - 2026-12-23
+
+### Added
+
+- `scripts/oc-generate-token.sh` creates the OpenChamber client token for `.env`: password mode (default) logs in with the UI password (hidden from the terminal or read from stdin, never passed as an argument) and creates an `openchamber-mcp` client token; `--pair` uses no password and instead runs the local `openchamber connect-url` CLI, decodes its output without exposing the link, and redeems the single-use link at `POST /api/client-auth/pairing/redeem` for `clientToken`. Both modes verify the token as a bearer token, back up the env file, write `OPENCHAMBER_TOKEN` and fill `OPENCHAMBER_URL` when empty, without printing the token, link, pairing secret or response bodies. Supports `--pair`, `--url`, `--env-file`, `--label` and `--print`. Offline bash test `test/oc-generate-token.test.sh` with a fake OpenChamber and fake CLI covers both modes, `--print`, wrong password, client creation failure, rejected verification, unreachable server, cookie-jar cleanup, expired/used pairing link, missing CLI and suppressed CLI output. Docs cover both flows and OpenChamber's pairing behavior.
+
 ## [0.3.1] - 2026-12-23
 
 ### Added

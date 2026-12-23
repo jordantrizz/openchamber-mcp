@@ -33,8 +33,8 @@ Then fill in `.env`:
 | `OPENCODE_SERVER_USERNAME` | The basic-auth username the OpenCode server was started with (default `opencode`; leave empty if auth is off) |
 | `OPENCODE_SERVER_PASSWORD` | The basic-auth password the OpenCode server was started with (not generated; leave commented out if auth is off) |
 | `OPENCODE_TOKEN` | A bearer token only if the server uses one instead of basic auth |
-| `OPENCHAMBER_URL` | OpenChamber's URL on this host (default port `3000`); optional |
-| `OPENCHAMBER_TOKEN` | See [OpenChamber client token](#openchamber-client-token); left unset until a real client token is known |
+| `OPENCHAMBER_URL` | OpenChamber's URL on this host; optional (the token script defaults to `http://127.0.0.1:8420`, use `--url` for another port) |
+| `OPENCHAMBER_TOKEN` | A client bearer token made by `./scripts/oc-generate-token.sh`; see [OpenChamber client token](#openchamber-client-token) |
 | `GH_TOKEN` | From `gh auth token`, or a fine-grained token with read access to the repos; not generated |
 | `ALLOWED_OWNERS` | Comma-separated GitHub owners, e.g. `acme` |
 
@@ -47,7 +47,20 @@ auth failing. A missing value is treated as unset by the server.
 
 ### OpenChamber client token
 
-OpenChamber accepts a client bearer token on its API (see [How OpenChamber lists projects](./openchamber.md)), but this project has not verified a command that prints one. `openchamber connect-url` creates a pairing link for another OpenChamber app, not a bare token. Until that is confirmed, leave `OPENCHAMBER_URL` and `OPENCHAMBER_TOKEN` empty: sessions are still created, `session_create` reports that OpenChamber registration was not done, and the folder can be added in the OpenChamber UI.
+OpenChamber accepts a client bearer token on its API (see [How OpenChamber lists projects](./openchamber.md)). Create one on this host after copying `.env.example` to `.env`:
+
+```bash
+./scripts/oc-generate-token.sh          # password mode (default)
+./scripts/oc-generate-token.sh --pair   # pairing mode: no password
+```
+
+**Password mode** (the default) needs `curl` and `jq`. It asks for the OpenChamber UI password on the terminal without echoing it, or reads the password from stdin when stdin is not a terminal. It logs in with `POST /auth/session`, creates a client labelled `openchamber-mcp` through `POST /api/client-auth/clients` (the response's `token` field is `oc_client_…` and OpenChamber keeps only its hash, so it is shown once), and checks with `GET /api/client-auth/connection/candidates` that the new token is accepted as `Authorization: Bearer <token>`, the same way `src/openchamber.ts` sends `OPENCHAMBER_TOKEN`. The password is sent in the request body and never as a command-line argument, and the script never prints the token, its length or a prefix; `--print` is the exception and prints the token to stdout instead of writing the file.
+
+**Pairing mode** (`--pair`) needs no password. It runs the local OpenChamber CLI's `connect-url` (`OPENCHAMBER_BIN` if set, else `openchamber` on PATH) with `--port` taken from the OpenChamber URL and `--name <label>`, so it must run as the host user that can read OpenChamber's data folder; if the CLI is missing the script stops and says so. Its JSON output contains the single-use `openchamber://connect?v=2&p=…` link; the script captures it without letting the link reach the terminal, decodes `pairingId` and `secret`, and posts `{"pairingId","secret","clientKind":"mobile","clientLabel":"<label>"}` to `POST /api/client-auth/pairing/redeem`. It reads `clientToken` from the response, then verifies and saves or prints it exactly like password mode. The link is single-use and expires, so a used or expired link is reported as rejected. The link, pairing secret and token are never printed or put on a command line. Pairing mode stays opt-in because it needs host access to OpenChamber's data folder, which is not available in every install.
+
+Before changing the env file in either mode, the script copies it to `<file>.bak-<timestamp>` and keeps its permissions. It replaces an existing `OPENCHAMBER_TOKEN` line (commented or not) or appends one, and when `OPENCHAMBER_URL` is empty it writes the URL it used. On success the only stdout line is `OPENCHAMBER_TOKEN written to .env; run docker compose up -d`, and stderr reports `oc-generate-token: token verification: works`. Options: `--pair`, `--url` (default `OPENCHAMBER_URL` from the env file, else `http://127.0.0.1:8420`), `--env-file` (default `./.env`), `--label` (default `openchamber-mcp`; in pairing mode it is passed to `connect-url --name` and as `clientLabel`), `--print`, `-h`. On failure it names the failing step — unreachable, login rejected, client creation failed, token verification rejected, CLI missing, connect-url failed or pairing link rejected — without printing response bodies and removes its temporary cookie jar.
+
+OpenChamber has no pairing flow where a signed-in user approves a code for another client: its pairing is the local `openchamber connect-url` link redeemed at `POST /api/client-auth/pairing/redeem`, which `--pair` drives. Creating a pairing session over HTTP requires an existing session or desktop-local client, so the CLI must run on the host. The offline test in `test/oc-generate-token.test.sh` covers password and pairing modes against a fake OpenChamber and a fake CLI.
 
 ## Build and run
 

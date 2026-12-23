@@ -35,8 +35,12 @@ OpenCode's `GET /api/project` list:
   route its own UI calls to adopt a session directory as a project.
 - OpenChamber's HTTP API requires authentication: `POST {OPENCHAMBER_URL}/auth/session`
   with `{"password": "..."}` sets an `oc_ui_session` cookie, or a client bearer
-  token can be used. The sidecar UI password comes from OpenChamber's own
-  configuration/run state, not from OpenCode's basic-auth password.
+  token can be used. Create one with `scripts/oc-generate-token.sh` (password
+  mode, the default) or `scripts/oc-generate-token.sh --pair` (no password: runs
+  the local `openchamber connect-url` CLI and redeems its single-use link). See
+  the [Docker guide](./docker.md#openchamber-client-token). The sidecar UI
+  password comes from OpenChamber's own configuration/run state, not from
+  OpenCode's basic-auth password.
 
 ## What openchamber-mcp does
 

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.3.3] - 2026-12-23
+
+### Added
+
+- README section explaining the three logins the server can use (OpenCode, optional OpenChamber registration and GitHub), what each is for, and what happens without it.
+
 ## [0.3.2] - 2026-12-23
 
 ### Added

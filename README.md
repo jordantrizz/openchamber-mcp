@@ -52,6 +52,16 @@ The MCP endpoint is `http://127.0.0.1:3333/mcp` and every request needs `Authori
 
 Every tool, its input and an example are in the [tools reference](https://jordantrizz.github.io/openchamber-mcp/reference/tools); every environment variable is in [Configuration](https://jordantrizz.github.io/openchamber-mcp/getting-started/configuration).
 
+## Why three logins
+
+The server talks to three separate services, so each login covers only its own API. It never logs or returns any of these secrets.
+
+| Login | Environment variables | What uses it | Without it |
+|---|---|---|---|
+| OpenCode | `OPENCODE_URL`, plus `OPENCODE_SERVER_USERNAME` and `OPENCODE_SERVER_PASSWORD` or `OPENCODE_TOKEN` | Creates and drives sessions through the OpenCode HTTP API (create, list, prompt, status, messages, abort). OpenCode requires credentials when its server auth is enabled. | A protected OpenCode server answers HTTP 401 and session tools fail. |
+| OpenChamber (optional) | `OPENCHAMBER_URL` and `OPENCHAMBER_TOKEN` from `scripts/oc-generate-token.sh` | Registers each new session folder in OpenChamber's project list. | Registration is off and you add the folder in the OpenChamber UI. |
+| GitHub | `GH_TOKEN` for `gh` and git | Lists an owner's repositories and authenticates HTTPS clone and pull for private repositories. `ALLOWED_OWNERS` limits which owners may be cloned or listed. | Private repositories and `gh` listing fail; public clones may still work. |
+
 ## Docker
 
 `docker-compose.yml` and `control.sh` run HTTP mode next to OpenCode on the same host. Copy `.env.example` to `.env`, fill it in and start the stack:

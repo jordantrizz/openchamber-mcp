@@ -225,10 +225,13 @@ by `directory`. Pass exactly one of the two fields.
 
 ## session_messages
 
-Return recent messages from an OpenCode session, trimmed to fit a client's
-context: it keeps the last `limit` messages, cuts long text and tool outputs to
-2000 characters and caps the total JSON size at 20000 characters. Omitted and
-truncated counts are reported.
+Return the most recent messages from an OpenCode session, oldest to newest,
+trimmed to fit a client's context: it keeps the last `limit` messages, cuts long
+text and tool outputs to 2000 characters and caps the total JSON size at 20000
+characters. `omitted` counts the older messages left out of what was read. It is
+a lower bound: only `limit + 1` messages are read, so `omitted > 0` means older
+messages exist, not how many. `truncated` is true when any message was left out
+or cut.
 
 | Field | Type | Required | Description |
 |---|---|---|---|

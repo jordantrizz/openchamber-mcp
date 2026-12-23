@@ -329,11 +329,74 @@ test("session_messages returns trimmed recent messages", async () => {
   );
   const out = await call("session_messages", { sessionId: created.sessionId, limit: 5 });
   assert.equal(out.messages.length, 5);
-  assert.equal(out.omitted, 10);
+  // Only limit+1 messages are read, so omitted is a lower bound that says older ones exist.
+  assert.equal(out.omitted, 1);
   assert.equal(out.truncated, true);
   assert.equal(out.messages[4].role, "assistant");
   assert.equal(out.messages[4].parts[0].text, `${"z".repeat(2000)}… [cut 8000 chars]`);
   assertNoSecrets(out);
+});
+
+function numberedMessages(count: number) {
+  return Array.from({ length: count }, (_, i) => ({ type: "user", text: `message ${i + 1}` }));
+}
+
+function texts(out: any): string[] {
+  return out.messages.map((m: SessionMessage) => m.parts[0].text);
+}
+
+test("session_messages returns the newest messages of a session longer than one page", async () => {
+  const created = await call("session_create", { directory: "demo" });
+  fakeOpenCode.addMessages(created.sessionId, numberedMessages(120));
+  fakeOpenCode.requests.length = 0;
+  const out = await call("session_messages", { sessionId: created.sessionId, limit: 2 });
+  const listed = fakeOpenCode.requests.find((r) => r.url.includes("/message?"));
+  assert.equal(listed?.url, `/api/session/${created.sessionId}/message?order=desc&limit=3`);
+  assert.deepEqual(texts(out), ["message 119", "message 120"]);
+  assert.equal(out.omitted, 1);
+  assert.equal(out.truncated, true);
+
+  const max = await call("session_messages", { sessionId: created.sessionId, limit: 50 });
+  assert.equal(max.messages.length, 50);
+  assert.equal(texts(max)[0], "message 71");
+  assert.equal(texts(max)[49], "message 120");
+  assert.equal(max.omitted, 1);
+  assert.equal(max.truncated, true);
+
+  const fallback = await call("session_messages", { sessionId: created.sessionId });
+  assert.deepEqual(texts(fallback), numberedMessages(120).slice(-10).map((m) => m.text));
+  assertNoSecrets(out);
+});
+
+test("session_messages returns a short session unchanged with nothing omitted", async () => {
+  const created = await call("session_create", { directory: "demo" });
+  fakeOpenCode.addMessages(created.sessionId, numberedMessages(3));
+  const out = await call("session_messages", { sessionId: created.sessionId, limit: 10 });
+  assert.deepEqual(texts(out), ["message 1", "message 2", "message 3"]);
+  assert.equal(out.omitted, 0);
+  assert.equal(out.truncated, false);
+
+  const exact = await call("session_messages", { sessionId: created.sessionId, limit: 3 });
+  assert.deepEqual(texts(exact), ["message 1", "message 2", "message 3"]);
+  assert.equal(exact.omitted, 0);
+  assert.equal(exact.truncated, false);
+});
+
+test("session_messages counts messages dropped by the size cap in omitted", async () => {
+  const created = await call("session_create", { directory: "demo" });
+  fakeOpenCode.addMessages(
+    created.sessionId,
+    Array.from({ length: 12 }, (_, i) => ({
+      type: "assistant",
+      content: [{ type: "text", text: `${i + 1} ${"y".repeat(1990)}` }],
+    })),
+  );
+  const out = await call("session_messages", { sessionId: created.sessionId, limit: 12 });
+  assert.ok(out.messages.length < 12);
+  assert.ok(JSON.stringify(out.messages).length <= 20000);
+  assert.equal(out.omitted, 12 - out.messages.length);
+  assert.equal(out.truncated, true);
+  assert.ok(out.messages[out.messages.length - 1].parts[0].text.startsWith("12 "));
 });
 
 test("session_abort posts to the interrupt route", async () => {

@@ -38,7 +38,7 @@ export function register(server, ctx) {
                     await sleep(pollMs);
                     status = await deps.opencode.getStatus(sessionId);
                 }
-                const messages = trimMessages(await deps.opencode.getMessages(sessionId), { limit: 3 });
+                const messages = trimMessages(await deps.opencode.getMessages(sessionId, { limit: 4 }), { limit: 3 });
                 return { state: status.state, messages };
             });
             return okJson({ sessionId, job_id: job.id });

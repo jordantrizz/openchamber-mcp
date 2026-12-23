@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.3.4] - 2026-12-23
+
+### Fixed
+
+- `session_messages` returned the oldest messages of sessions longer than one page: the OpenCode client asked for `order=asc` without the tool's limit, so the server sent its first (oldest) page. It now asks for `order=desc` with `limit + 1` and reverses the result, so the newest messages come back oldest to newest. `omitted` is now a lower bound (`omitted > 0` means older messages exist) and the tool description says so. `session_prompt` with `wait` gets its last 3 messages the same way. The fake OpenCode server in the tests now pages like the real one.
+
 ## [0.3.3] - 2026-12-23
 
 ### Added

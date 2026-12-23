@@ -263,10 +263,19 @@ export async function startFakeOpenCode(
             notFound(res, id);
             return;
           }
+          // Like the real server: one first page of limit messages (default 50, 1..200),
+          // oldest first for order=asc (the default) and newest first for order=desc.
           const limitRaw = parsed.searchParams.get("limit");
-          const limit = limitRaw !== null && /^\d+$/.test(limitRaw) ? Number(limitRaw) : undefined;
-          const data = limit !== undefined ? record.messages.slice(-limit) : record.messages.slice();
-          sendJson(res, 200, { data, cursor: { previous: null, next: null } });
+          const orderRaw = parsed.searchParams.get("order");
+          const limit = limitRaw === null ? 50 : /^\d+$/.test(limitRaw) ? Number(limitRaw) : NaN;
+          if (!(limit >= 1 && limit <= 200) || (orderRaw !== null && orderRaw !== "asc" && orderRaw !== "desc")) {
+            sendJson(res, 400, { _tag: "InvalidRequestError", message: "Invalid query", kind: "Query" });
+            return;
+          }
+          const ordered = orderRaw === "desc" ? record.messages.slice().reverse() : record.messages.slice();
+          const data = ordered.slice(0, limit);
+          const next = ordered.length > limit ? "fake-cursor-next" : null;
+          sendJson(res, 200, { data, cursor: { previous: null, next } });
           return;
         }
 

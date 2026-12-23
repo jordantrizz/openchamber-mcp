@@ -255,7 +255,9 @@ export class OpenCodeV2Client {
         };
     }
     async getMessages(id, input = {}) {
-        const params = new URLSearchParams({ order: "asc" });
+        // order applies to the first page only: desc returns the newest messages, so a long
+        // session's latest ones are not hidden behind older pages. limit is 1..200 on the server.
+        const params = new URLSearchParams({ order: "desc" });
         if (input.limit !== undefined)
             params.set("limit", String(input.limit));
         const path = `/api/session/${encodeURIComponent(id)}/message?${params.toString()}`;
@@ -267,7 +269,8 @@ export class OpenCodeV2Client {
             if (message)
                 messages.push(message);
         }
-        return messages;
+        // Callers get oldest to newest.
+        return messages.reverse();
     }
     async abort(id) {
         await this.requestJson("POST", `/api/session/${encodeURIComponent(id)}/interrupt`);

@@ -136,7 +136,7 @@ test("getMessages maps user and assistant messages and passes limit", async () =
   fake.requests.length = 0;
   const messages = await client.getMessages(session.id, { limit: 2 });
   assert.equal(fake.requests[0].method, "GET");
-  assert.equal(fake.requests[0].url, `/api/session/${session.id}/message?order=asc&limit=2`);
+  assert.equal(fake.requests[0].url, `/api/session/${session.id}/message?order=desc&limit=2`);
   assert.equal(fake.requests[0].authorized, true);
   assert.equal("authorization" in fake.requests[0].headers, false);
   assert.equal(messages.length, 2);
@@ -148,6 +148,25 @@ test("getMessages maps user and assistant messages and passes limit", async () =
     { type: "text", text: "hello" },
     { type: "tool", tool: "bash", output: "tool output" },
   ]);
+});
+
+test("getMessages returns the newest page of a long session oldest to newest", async () => {
+  const session = await client.createSession({ directory: "/tmp/long" });
+  fake.addMessages(
+    session.id,
+    Array.from({ length: 120 }, (_, i) => ({ id: `msg_${i + 1}`, type: "user", text: `m${i + 1}` })),
+  );
+  const limited = await client.getMessages(session.id, { limit: 3 });
+  assert.deepEqual(
+    limited.map((m) => m.id),
+    ["msg_118", "msg_119", "msg_120"],
+  );
+  fake.requests.length = 0;
+  const page = await client.getMessages(session.id);
+  assert.equal(fake.requests[0].url, `/api/session/${session.id}/message?order=desc`);
+  assert.equal(page.length, 50);
+  assert.equal(page[0].id, "msg_71");
+  assert.equal(page[49].id, "msg_120");
 });
 
 test("abort posts to the interrupt route", async () => {

@@ -218,6 +218,11 @@ Verified: live call against OpenCode 2.5.1 (session appeared in active during pr
 Query parameters: `limit`, `order` (`asc|desc`), `type` (e.g. `user`, `assistant`,
 `idle`, `system`), `cursor`.
 
+`limit` is an integer 1..200; without it the server returns its default page
+(50 observed). `order` applies to the first page only: `desc` gives the newest
+messages first, `asc` the oldest. Do not combine `cursor` with `order`. This
+server asks for `order=desc` and reverses the page to keep chronological order.
+
 Trimmed response (`200`):
 
 ```json

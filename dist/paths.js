@@ -56,6 +56,31 @@ export async function resolveInside(base, input) {
     }
     return candidate;
 }
+function normalizeReportedPath(input) {
+    const normalized = path.normalize(input);
+    if (normalized.length > 1 && (normalized.endsWith("/") || normalized.endsWith("\\"))) {
+        return normalized.replace(/[\\/]+$/, "");
+    }
+    return normalized;
+}
+export async function resolveReportedWorktree(projectsDir, mainCheckout, reportedPath, reportedWorktrees) {
+    const resolvedMain = await resolveInside(projectsDir, mainCheckout);
+    if (reportedPath.length === 0 || !path.isAbsolute(reportedPath)) {
+        throw new PathError(`Refused: worktree "${reportedPath}" is not an absolute path reported by the server for ${resolvedMain}`);
+    }
+    const normalized = normalizeReportedPath(reportedPath);
+    const allowed = reportedWorktrees
+        .filter((entry) => path.isAbsolute(entry))
+        .map((entry) => normalizeReportedPath(entry));
+    const mainVariants = new Set([
+        normalizeReportedPath(resolvedMain),
+        normalizeReportedPath(path.resolve(mainCheckout)),
+    ]);
+    if (!allowed.includes(normalized) || mainVariants.has(normalized)) {
+        throw new PathError(`Refused: worktree "${reportedPath}" was not reported by the server for ${resolvedMain}`);
+    }
+    return normalized;
+}
 export async function assertAbsent(p) {
     try {
         await fs.lstat(p);

@@ -51,6 +51,10 @@ export async function startFakeOpenCode(
     token?: string;
     busyMs?: number;
     failCreate?: number;
+    failPrompt?: number;
+    agents?: Array<{ id: string; name?: string; mode?: string; hidden?: boolean }>;
+    models?: Array<{ providerID: string; modelID: string; name?: string }>;
+    sessionDirectory?: string;
   } = {},
 ): Promise<FakeOpenCode> {
   const username = opts.username ?? "opencode";
@@ -148,6 +152,34 @@ export async function startFakeOpenCode(
         return;
       }
 
+      if (pathname === "/api/agent" && method === "GET") {
+        if (opts.agents === undefined) {
+          sendJson(res, 404, { _tag: "NotFoundError", message: "Not found" });
+          return;
+        }
+        sendJson(res, 200, { data: opts.agents });
+        return;
+      }
+
+      if (pathname === "/api/model" && method === "GET") {
+        if (opts.models === undefined) {
+          sendJson(res, 404, { _tag: "NotFoundError", message: "Not found" });
+          return;
+        }
+        sendJson(res, 200, { data: opts.models });
+        return;
+      }
+
+      if (pathname === "/api/model/default" && method === "GET") {
+        if (opts.models === undefined || opts.models.length === 0) {
+          sendJson(res, 404, { _tag: "NotFoundError", message: "Not found" });
+          return;
+        }
+        const first = opts.models[0];
+        sendJson(res, 200, { data: { providerID: first.providerID, id: first.modelID } });
+        return;
+      }
+
       if (pathname === "/api/session" && method === "POST") {
         if (opts.failCreate !== undefined) {
           sendJson(res, opts.failCreate, {
@@ -156,9 +188,11 @@ export async function startFakeOpenCode(
           });
           return;
         }
-        const location = isRecord(json.location) && typeof json.location.directory === "string"
-          ? { directory: json.location.directory }
-          : { directory: process.cwd() };
+        const location = opts.sessionDirectory !== undefined
+          ? { directory: opts.sessionDirectory }
+          : isRecord(json.location) && typeof json.location.directory === "string"
+            ? { directory: json.location.directory }
+            : { directory: process.cwd() };
         const now = Date.now();
         const record: SessionRecord = {
           id: nextId("ses"),
@@ -213,6 +247,13 @@ export async function startFakeOpenCode(
         if (action === "prompt" && method === "POST") {
           if (!record) {
             notFound(res, id);
+            return;
+          }
+          if (opts.failPrompt !== undefined) {
+            sendJson(res, opts.failPrompt, {
+              _tag: "InvalidRequestError",
+              message: "fake prompt failure",
+            });
             return;
           }
           const text = typeof json.text === "string" ? json.text : "";

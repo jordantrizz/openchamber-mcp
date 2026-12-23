@@ -164,27 +164,68 @@ only and does not stop the others.
 
 ## session_create
 
-Create an OpenCode session in an existing folder inside `PROJECTS_DIR`,
-optionally send a first prompt without waiting, and register the folder with
-OpenChamber when `OPENCHAMBER_URL` and `OPENCHAMBER_TOKEN` are configured.
-Registration is reported but never prevents the session.
+Create an OpenCode session in an existing folder inside `PROJECTS_DIR`, or
+create a managed git worktree from that repository folder and start the session
+in the worktree. Optionally send a first prompt without waiting, and register
+the folder with OpenChamber when `OPENCHAMBER_URL` and `OPENCHAMBER_TOKEN` are
+configured. Registration is reported but never prevents the session.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `directory` | string | yes | existing folder inside `PROJECTS_DIR` |
+| `directory` | string | yes | existing folder inside `PROJECTS_DIR`; with `worktree`, the repository folder |
 | `title` | string | no | optional session title |
 | `agent` | string | no | optional OpenCode agent |
 | `model` | string | no | optional model as `provider/model` |
-| `prompt` | string | no | optional first prompt, sent without waiting |
+| `prompt` | string | no | optional first prompt, sent without waiting, only after the session exists in the folder or worktree |
 | `lead` | boolean | no | write OpenChamber's internal lead marker on create |
+| `worktree` | object | no | create a managed worktree and start the session in it (requires OpenChamber) |
+| `worktree.name` | string | yes with `worktree` | safe folder name: letters, digits, `.`, `_`, `-`; no separators or `.`/`..` |
+| `worktree.branch` | string | no | new local branch name; defaults to `openchamber/<name>` |
 
 ```json
 {"directory": "~/projects/acme-audit", "title": "Audit", "prompt": "Audit these repos for security issues."}
 ```
 
-The result includes `sessionId`, `directory`, `prompted`, optional `agent`/`model` returned by OpenCode and an `openchamber`
-registration status: `registered`, `not_configured`, `trust_required` or
-`failed`. See [How OpenChamber lists projects](../openchamber.md).
+```json
+{"directory": "~/projects/acme-repo", "worktree": {"name": "fix-login", "branch": "feat/fix-login"}, "title": "Fix login", "prompt": "Inspect the login flow."}
+```
+
+Without `worktree`, the result is unchanged: `sessionId`, `directory`,
+`prompted`, optional `agent`/`model` returned by OpenCode and an `openchamber`
+registration status (`registered`, `not_configured`, `trust_required` or
+`failed`). With `worktree`, `directory` is the new worktree path so the path
+can be outside `PROJECTS_DIR`, the result also has
+`worktree: {path, branch, baseCommit}`, and the session ID is `sessionId`.
+The worktree path is accepted only through the narrow rule below; caller input
+never chooses a worktree path.
+
+Worktree rules and limits:
+
+- `OPENCHAMBER_URL` and `OPENCHAMBER_TOKEN` are required for `worktree`; nothing
+  is created when either is missing.
+- The base is the main checkout's current `HEAD` commit at creation time (no
+  fetch and no switch to the default branch). `baseCommit` is the created
+  worktree's `head`. Staged, unstaged and untracked changes stay untouched in
+  the main checkout; creation is allowed while it is dirty.
+- The repo folder must be a git repository whose top-level resolves inside
+  `PROJECTS_DIR`. Not a git repository, an empty repository, invalid names or
+  branches, and an existing name or branch return a tool error before creating
+  anything.
+- `agent` and `model` are validated against the new worktree. `title`, `lead`,
+  `agent` and `model` are sent on session creation; `prompt` is sent once,
+  only after OpenCode returns a session whose directory matches the worktree.
+- If session creation, validation or the prompt fails after the worktree was
+  created, the error names the worktree path, branch, base commit (and session
+  ID when one exists) and states that the worktree was left in place. The
+  server never deletes or rolls back a worktree automatically.
+- The path exception for worktrees is narrow: `resolveInside(PROJECTS_DIR, ...)`
+  is never relaxed, caller-supplied paths outside `PROJECTS_DIR` are still
+  refused, and only a path reported by the configured server for that project
+  (and listed by its worktree API) is passed to OpenCode/OpenChamber. The helper
+  in `src/paths.ts` does not stat or traverse that path locally.
+
+See [How OpenChamber lists projects](../openchamber.md) for the worktree API and
+path rules.
 
 ## session_prompt
 

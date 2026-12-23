@@ -19,7 +19,7 @@ Tests compile to build-test/ (gitignored) via tsconfig.test.json; dist/ is the b
 ## Rules
 - TypeScript, strict mode, ES modules. Keep dependencies minimal: `@modelcontextprotocol/sdk` and `zod`; no others without a good reason written in the PR or commit.
 - Run `git` and `gh` with `execFile` and argument arrays. Never build a shell command string from user input.
-- Every filesystem path goes through `src/paths.ts` and must stay inside `PROJECTS_DIR`. Never delete or overwrite an existing folder.
+- Every filesystem path goes through `src/paths.ts` and must stay inside `PROJECTS_DIR`. Never delete or overwrite an existing folder. Narrow exception: a managed worktree path reported by the configured server for a main checkout inside `PROJECTS_DIR` may be accepted only through `resolveReportedWorktree()`; caller input never enters that helper and it does not stat or traverse the worktree path.
 - src/paths.ts: resolveInside() for every input path, assertAbsent() before creating a folder, safeName() for folder names.
 - Never log, print or return `GH_TOKEN`, OpenCode passwords or tokens. Strip credentials from remote URLs in any output.
 - Tests use a temp `PROJECTS_DIR` and local bare git repos as remotes, and a fake OpenCode HTTP server. No real network calls in tests.

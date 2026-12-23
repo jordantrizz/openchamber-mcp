@@ -51,7 +51,10 @@ no build step and no devDependencies. After any change in `src/`, run
 - Run `git` and `gh` with `execFile` and argument arrays, never a shell command
   string built from input.
 - Every filesystem path goes through `src/paths.ts` and must stay inside
-  `PROJECTS_DIR`.
+  `PROJECTS_DIR`. Narrow exception: a managed worktree path reported by the
+  configured OpenChamber server for a main checkout inside `PROJECTS_DIR` may
+  be accepted only through `resolveReportedWorktree()`; caller input never
+  enters that helper and it does not stat or traverse the worktree path.
 - Never log, print or return `GH_TOKEN`, OpenCode passwords or tokens, or
   OpenChamber tokens; strip credentials from remote URLs in output.
 - Tests must stay offline.

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.0] - 2026-12-23
+
+### Added
+
+- `session_create` accepts an optional `worktree` object `{name, branch?}`: it creates a managed git worktree through OpenChamber from a repo folder inside `PROJECTS_DIR` and starts the session in it. The result adds `worktree: {path, branch, baseCommit}`; the base is the main checkout's current `HEAD`, uncommitted changes stay behind, agent/model validation uses the worktree, and the first prompt is sent only after the session is in the worktree. Creation failures after the worktree exists report its path and leave it in place. Existing calls without `worktree` are unchanged; `OPENCHAMBER_URL` and `OPENCHAMBER_TOKEN` are required for the option.
+
+### Changed
+
+- Documented the verified OpenCode location/worktree HTTP routes and the installed OpenChamber managed-worktree API, and added offline fakes and local-git fixtures for worktree tests.
+- Added a narrow `src/paths.ts` helper that accepts only worktree paths reported by the configured server for a main checkout inside `PROJECTS_DIR`; `resolveInside` and caller-supplied path checks are unchanged.
+
 ## [0.4.0] - 2026-12-23
 
 ### Added

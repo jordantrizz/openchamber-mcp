@@ -1,13 +1,28 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { cloneRepo } from "./clone.js";
-import { registerSessionDirectory } from "./openchamber.js";
+import { git } from "./git.js";
+import { createWorktree, listWorktrees, OpenChamberError, previewWorktreeCreate, registerSessionDirectory, validateWorktreeCreate, } from "./openchamber.js";
 import { orgClone } from "./org-clone.js";
-import { resolveInside, safeName } from "./paths.js";
+import { resolveInside, resolveReportedWorktree, safeName } from "./paths.js";
 import { assertOwnerAllowed, parseRepo } from "./repo-spec.js";
-export async function createSessionInFolder(directory, opts, ctx) {
-    const { config, deps } = ctx;
-    const resolved = await resolveInside(config.projectsDir, directory);
+class PromptFailureError extends Error {
+    sessionId;
+    constructor(sessionId, message) {
+        super(message);
+        this.name = "PromptFailureError";
+        this.sessionId = sessionId;
+    }
+}
+function normalizePathForCompare(input) {
+    const normalized = path.normalize(input);
+    if (normalized.length > 1 && (normalized.endsWith("/") || normalized.endsWith("\\"))) {
+        return normalized.replace(/[\\/]+$/, "");
+    }
+    return normalized;
+}
+async function resolveExistingDirectory(directory, ctx) {
+    const resolved = await resolveInside(ctx.config.projectsDir, directory);
     try {
         const stat = await fs.stat(resolved);
         if (!stat.isDirectory())
@@ -16,9 +31,13 @@ export async function createSessionInFolder(directory, opts, ctx) {
     catch {
         throw new Error(`Refused: ${directory} does not exist`);
     }
+    return resolved;
+}
+async function validateAgentAndModel(directory, opts, ctx) {
+    const { deps } = ctx;
     if (opts.agent !== undefined) {
         try {
-            const agents = await deps.opencode.listAgents({ directory: resolved });
+            const agents = await deps.opencode.listAgents({ directory });
             if (!agents.some((a) => a.id === opts.agent))
                 throw new Error(`Unknown agent "${opts.agent}"`);
         }
@@ -29,7 +48,7 @@ export async function createSessionInFolder(directory, opts, ctx) {
     }
     if (opts.model !== undefined) {
         try {
-            const models = await deps.opencode.listModels({ directory: resolved });
+            const models = await deps.opencode.listModels({ directory });
             if (!models.some((m) => m.model === opts.model))
                 throw new Error(`Unknown model "${opts.model}"`);
         }
@@ -38,6 +57,10 @@ export async function createSessionInFolder(directory, opts, ctx) {
                 throw err;
         }
     }
+}
+async function createSessionAtResolvedDirectory(resolved, opts, ctx, options = {}) {
+    const { config, deps } = ctx;
+    await validateAgentAndModel(resolved, opts, ctx);
     const session = await deps.opencode.createSession({
         directory: resolved,
         ...(opts.title !== undefined ? { title: opts.title } : {}),
@@ -45,14 +68,27 @@ export async function createSessionInFolder(directory, opts, ctx) {
         ...(opts.model !== undefined ? { model: opts.model } : {}),
         ...(opts.lead === true ? { lead: true } : {}),
     });
+    if (options.verifyLocation === true &&
+        (session.directory.length === 0 ||
+            normalizePathForCompare(session.directory) !== normalizePathForCompare(resolved))) {
+        throw new Error(`OpenCode created session ${session.id} in ${session.directory || "(unknown)"} instead of the worktree ${resolved}`);
+    }
     const openchamber = await registerSessionDirectory(config, {
         sessionId: session.id,
         directory: resolved,
     });
     let prompted = false;
     if (opts.prompt !== undefined) {
-        await deps.opencode.sendPrompt(session.id, { text: opts.prompt });
-        prompted = true;
+        try {
+            await deps.opencode.sendPrompt(session.id, { text: opts.prompt });
+            prompted = true;
+        }
+        catch (err) {
+            if (options.verifyLocation === true) {
+                throw new PromptFailureError(session.id, `sending the first prompt failed: ${errorMessage(err)}`);
+            }
+            throw err;
+        }
     }
     return {
         sessionId: session.id,
@@ -64,6 +100,167 @@ export async function createSessionInFolder(directory, opts, ctx) {
         ...(opts.lead === true ? { lead: true } : {}),
         prompted,
         openchamber,
+    };
+}
+export async function createSessionInFolder(directory, opts, ctx) {
+    const resolved = await resolveExistingDirectory(directory, ctx);
+    return createSessionAtResolvedDirectory(resolved, opts, ctx);
+}
+async function preflightWorktree(directory, worktree, ctx) {
+    const { config } = ctx;
+    const resolved = await resolveExistingDirectory(directory, ctx);
+    safeName(worktree.name);
+    let top;
+    try {
+        top = (await git(["-C", resolved, "rev-parse", "--show-toplevel"], { config })).stdout.trim();
+    }
+    catch {
+        throw new Error(`Refused: "${directory}" is not a git repository inside PROJECTS_DIR`);
+    }
+    let mainCheckout;
+    try {
+        mainCheckout = await resolveInside(config.projectsDir, top);
+    }
+    catch {
+        throw new Error(`Refused: "${directory}" is not a git repository inside PROJECTS_DIR`);
+    }
+    let head;
+    try {
+        head = (await git(["-C", mainCheckout, "rev-parse", "--verify", "HEAD^{commit}"], { config })).stdout.trim();
+    }
+    catch {
+        throw new Error("Refused: repository has no commits; nothing was created");
+    }
+    if (worktree.branch !== undefined) {
+        const branch = worktree.branch;
+        let valid = branch.length > 0 && !branch.startsWith("-") && branch === branch.trim();
+        if (valid) {
+            try {
+                await git(["-C", mainCheckout, "check-ref-format", "--branch", branch], { config });
+            }
+            catch {
+                valid = false;
+            }
+        }
+        if (!valid) {
+            throw new Error(`Refused: "${branch}" is not a valid branch name`);
+        }
+    }
+    if (!config.openchamberUrl || !config.openchamberToken) {
+        throw new Error("Refused: worktree creation requires OPENCHAMBER_URL and OPENCHAMBER_TOKEN; nothing was created");
+    }
+    return { mainCheckout, head };
+}
+function mapOpenChamberWorktreeError(err, action) {
+    if (err instanceof OpenChamberError) {
+        if (err.code === "branch_exists" && err.detail)
+            return new Error(err.detail);
+        return new Error(`OpenChamber ${action} failed: ${err.message}`);
+    }
+    return new Error(`${action} failed: ${errorMessage(err)}`);
+}
+function validationError(validation, requestedBranch) {
+    const first = validation.errors[0];
+    if (!first)
+        return "Worktree validation failed";
+    if (first.code === "branch_exists") {
+        if (first.message.startsWith("Branch already exists"))
+            return first.message;
+        return `Branch already exists: ${requestedBranch ?? first.message}`;
+    }
+    return first.message.length > 0 ? first.message : `Worktree validation failed: ${first.code}`;
+}
+export async function createSessionWithWorktree(directory, opts, ctx) {
+    const { config } = ctx;
+    const preflight = await preflightWorktree(directory, opts.worktree, ctx);
+    const input = {
+        mode: "new",
+        worktreeName: opts.worktree.name,
+        ...(opts.worktree.branch !== undefined ? { branchName: opts.worktree.branch } : {}),
+    };
+    let validation;
+    try {
+        validation = await validateWorktreeCreate(config, preflight.mainCheckout, input);
+    }
+    catch (err) {
+        throw mapOpenChamberWorktreeError(err, "validate worktree");
+    }
+    if (!validation.ok) {
+        throw new Error(validationError(validation, opts.worktree.branch ?? validation.resolved?.localBranch ?? undefined));
+    }
+    let existingRows;
+    try {
+        existingRows = await listWorktrees(config, preflight.mainCheckout);
+    }
+    catch (err) {
+        throw mapOpenChamberWorktreeError(err, "list worktrees");
+    }
+    const mainCheckoutNormalized = normalizePathForCompare(preflight.mainCheckout);
+    if (existingRows.some((row) => path.basename(row.path) === opts.worktree.name &&
+        normalizePathForCompare(row.path) !== mainCheckoutNormalized)) {
+        throw new Error(`Worktree name already exists: ${opts.worktree.name}`);
+    }
+    let preview;
+    try {
+        preview = await previewWorktreeCreate(config, preflight.mainCheckout, input);
+    }
+    catch (err) {
+        throw mapOpenChamberWorktreeError(err, "preview worktree");
+    }
+    if (preview.name !== opts.worktree.name) {
+        throw new Error(`Worktree name already exists: ${opts.worktree.name}`);
+    }
+    let created;
+    const createWithTitle = { ...input, ...(opts.title !== undefined ? { taskTitle: opts.title } : {}) };
+    try {
+        created = await createWorktree(config, preflight.mainCheckout, createWithTitle);
+    }
+    catch (err) {
+        const rejectedTaskTitle = opts.title !== undefined &&
+            err instanceof OpenChamberError &&
+            err.status === 400 &&
+            /taskTitle/i.test(`${err.detail ?? ""} ${err.message}`);
+        if (rejectedTaskTitle) {
+            try {
+                created = await createWorktree(config, preflight.mainCheckout, input);
+            }
+            catch (retryErr) {
+                throw mapOpenChamberWorktreeError(retryErr, "create worktree");
+            }
+        }
+        else {
+            throw mapOpenChamberWorktreeError(err, "create worktree");
+        }
+    }
+    let rows;
+    try {
+        rows = await listWorktrees(config, preflight.mainCheckout);
+    }
+    catch (err) {
+        throw new Error(`Created worktree ${created.path} on branch ${created.branch} at ${created.head}, but verifying the worktree list failed: ${errorMessage(err)}. The worktree was left in place; nothing was deleted.`);
+    }
+    let worktreePath;
+    try {
+        worktreePath = await resolveReportedWorktree(config.projectsDir, preflight.mainCheckout, created.path, rows.map((row) => row.path));
+    }
+    catch (err) {
+        throw new Error(`Created worktree ${created.path} on branch ${created.branch} at ${created.head}, but the server did not report it for ${preflight.mainCheckout}: ${errorMessage(err)}. The worktree was left in place; nothing was deleted.`);
+    }
+    let sessionResult;
+    try {
+        sessionResult = await createSessionAtResolvedDirectory(worktreePath, opts, ctx, { verifyLocation: true });
+    }
+    catch (err) {
+        const failedSessionId = err instanceof PromptFailureError ? err.sessionId : undefined;
+        throw new Error(`Created worktree ${worktreePath} on branch ${created.branch} at ${created.head}, but creating or starting the session failed: ${errorMessage(err)}. The worktree${failedSessionId !== undefined ? ` and session ${failedSessionId}` : " and any session"} were left in place; nothing was deleted.`);
+    }
+    return {
+        ...sessionResult,
+        worktree: {
+            path: worktreePath,
+            branch: created.branch,
+            baseCommit: created.head,
+        },
     };
 }
 function errorMessage(err) {

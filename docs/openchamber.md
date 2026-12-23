@@ -64,6 +64,45 @@ both set it:
 See [Configuration](./getting-started/configuration.md) for the two variables
 and the [tool reference](./reference/tools.md) for the `session_create` result.
 
+## Worktrees
+
+OpenChamber exposes managed git worktrees through authenticated routes under
+`/api/git/worktrees` (the existing client bearer token works; the token is never
+printed or returned). These routes are richer than OpenCode's native
+`POST /api/worktree`: they create a real branch, run the project's setup/bootstrap
+and publish a worktree-topology event so the worktree appears in the UI.
+
+All routes take the main checkout as `?directory=<absolute path>`.
+
+- `GET {OPENCHAMBER_URL}/api/git/worktrees?directory=<main checkout>` returns an array
+  of rows `{head, name, branch, path, prunable, title?, pinnedAt?, pinList?}`.
+- `POST {OPENCHAMBER_URL}/api/git/worktrees/validate?directory=<main checkout>` with body
+  `{mode: "new", worktreeName, branchName?, startRef?}` returns
+  `{ok, errors: [{code, message}], resolved: {mode, localBranch}}`. Known error codes
+  include `branch_exists`, `branch_in_use`, `start_ref_not_found` and
+  `validation_failed`.
+- `POST {OPENCHAMBER_URL}/api/git/worktrees/preview?directory=<main checkout>` with the
+  same body returns `{name, branch, path}`. It suffixes a random suffix to `name` when
+  the folder already exists, so a returned `name` different from the requested name
+  means the requested folder name is taken.
+- `POST {OPENCHAMBER_URL}/api/git/worktrees?directory=<main checkout>` creates the
+  worktree and returns `{head, name, branch, path, directoryCreated, bootstrapStatus,
+  branchCreated}` plus optional `sourceFetchFailed`/`sourceFetchReason`. With
+  `mode: "new"` and no `branchName`, the default branch is `openchamber/<name>`. With
+  no `startRef`, it starts from the main checkout's `HEAD`, does not fetch and does
+  not copy uncommitted changes. It runs the project's setup/bootstrap and publishes
+  the worktree change so OpenChamber's UI updates.
+- A worktree creation error is returned as `{error, code?}` with a status (for example
+  `branch_exists`); a missing directory query is `400`.
+
+The `worktree` option on `session_create` uses validate, preview and create in that
+order. It never calls a delete/remove route.
+
+Verified from installed OpenChamber 2.11.2 server source (`lib/git/routes.js`,
+`lib/git/worktree-creation.js`, `lib/git/service.js`); live probe skipped in this
+session because `OPENCHAMBER_URL`/`OPENCHAMBER_TOKEN` were not configured. Route
+shapes are exercised offline by the fake OpenChamber server in the tests.
+
 ## How this was checked
 
 Placeholders: `{OPENCODE_URL}`, `{OPENCHAMBER_URL}`, `ses_…`, `/path/to/project`.

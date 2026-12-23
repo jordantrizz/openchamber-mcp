@@ -281,6 +281,58 @@ process.
 
 Verified: live call against OpenCode 2.5.1 (running and idle).
 
+## Location and worktrees
+
+A project is resolved from a folder with `GET {OPENCODE_URL}/api/location`:
+
+```bash
+curl -s -u "${OPENCODE_SERVER_USERNAME:-opencode}:$OPENCODE_SERVER_PASSWORD" \
+  "{OPENCODE_URL}/api/location?location[directory]=/path/to/project"
+```
+
+Response (`200`, `Location.PublicInfo`):
+
+```json
+{
+  "directory": "/path/to/project",
+  "project": {
+    "id": "proj_…",
+    "directory": "/path/to/project",
+    "canonical": "/path/to/project"
+  }
+}
+```
+
+`project.id` is required by the worktree routes. The worktree routes are:
+
+- `GET {OPENCODE_URL}/api/worktree?projectID=<id>` returns a bare JSON array
+  (`Worktree.List`), not a `data` wrapper: `[{"directory": "/path/to/worktree", "strategy": "git"}]`.
+  `strategy` is optional.
+- `POST {OPENCODE_URL}/api/worktree` takes a `Worktree.CreateInput`: required
+  `projectID`; optional `name`, `branch`, `from` and `directory` (all path fields
+  are absolute paths in the spec). Success returns `200` `Worktree.Info` with only
+  `{"directory": "/path/to/worktree"}`. Errors include `400`
+  `{"_tag":"WorktreeError","name":"WorktreeError","data":{"message":"…","forceRequired":false}}`,
+  `400 InvalidRequestError` and `404 ProjectNotFoundError`.
+- `POST {OPENCODE_URL}/api/worktree/refresh` with `{"projectID":"…"}` returns `204`.
+- `DELETE {OPENCODE_URL}/api/worktree` with `{"projectID","directory","force"}` removes a
+  worktree and returns `204`.
+
+`branch` is an existing reference, not a new branch name. In a probe on a disposable
+repo, `{"projectID","name":"probe"}` created a detached HEAD at the main checkout's
+`HEAD`; `branch: "main"` and `branch: "feature-x"` checked out detached HEADs at those
+existing refs; a non-existent branch name failed with `400`
+`fatal: invalid reference: <name>`. `from` is a directory path (`Worktree directory
+unavailable: <ref>` when given a ref). The create response has no branch or head field,
+so this route is not used to create named managed branches; OpenChamber's worktree
+API does that (see [How OpenChamber lists projects](openchamber.md)).
+
+Verified: live calls against OpenCode 2.5.1 on 2026-12-23 (`GET /api/location`, `GET
+/api/worktree`, `POST /api/worktree` on a disposable local repo, and `DELETE
+/api/worktree` after the probe). The OpenChamber worktree routes are source-verified
+against installed OpenChamber 2.11.2, not live-probed in this session (no token was
+configured).
+
 ## Errors
 
 Errors are JSON objects with a `_tag` and `message`, with extra fields per type:

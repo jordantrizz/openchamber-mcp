@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0] - 2026-12-23
+
+### Added
+
+- Session results show agent and model when OpenCode returns them; `agent_list` and `model_list` expose selectable names and `session_create` checks names before creating.
+- `session_create` accepts `lead` and writes OpenChamber's internal lead marker on the OpenCode create call.
+- `session_message` reads one message by id with part/offset paging up to 20,000 characters per page.
+- Health reports the MCP version, tests the OpenChamber token and classifies GitHub login failures.
+
+### Changed
+
+- `session_messages` omits idle messages and reasoning by default; use `includeIdle` and `includeReasoning` to restore them.
+
 All notable changes to this project are documented in this file.
 
 ## [0.3.4] - 2026-12-23

@@ -14,6 +14,7 @@ export function register(server, ctx) {
             agent: z.string().optional().describe("optional OpenCode agent"),
             model: z.string().optional().describe("optional model as provider/model"),
             prompt: z.string().optional().describe("optional first prompt, sent without waiting"),
+            lead: z.boolean().optional().describe("mark the session as an OpenChamber lead (internal metadata)"),
         },
     }, async (args) => {
         try {
@@ -22,6 +23,7 @@ export function register(server, ctx) {
                 ...(args.agent !== undefined ? { agent: args.agent } : {}),
                 ...(args.model !== undefined ? { model: args.model } : {}),
                 ...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
+                ...(args.lead === true ? { lead: true } : {}),
             }, ctx));
         }
         catch (err) {

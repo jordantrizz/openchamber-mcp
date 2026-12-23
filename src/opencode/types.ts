@@ -12,6 +12,9 @@ export interface SessionInfo {
   directory: string;
   createdAt?: string;
   updatedAt?: string;
+  agent?: string;
+  model?: string;
+  variant?: string;
 }
 
 export type SessionState = "idle" | "busy" | "error" | "unknown";
@@ -20,6 +23,9 @@ export interface SessionStatus {
   id: string;
   state: SessionState;
   detail?: string;
+  agent?: string;
+  model?: string;
+  variant?: string;
 }
 
 export interface MessagePart {
@@ -36,11 +42,27 @@ export interface SessionMessage {
   parts: MessagePart[];
 }
 
+export interface AgentInfo {
+  id: string;
+  name?: string;
+  description?: string;
+  mode?: string;
+  hidden?: boolean;
+  model?: string;
+}
+
+export interface ModelInfo {
+  model: string;
+  name?: string;
+  context?: number;
+}
+
 export interface CreateSessionInput {
   directory: string;
   title?: string;
   agent?: string;
   model?: string;
+  lead?: boolean;
 }
 
 export interface PromptInput {
@@ -53,7 +75,12 @@ export interface OpenCodeClient {
   listSessions(i?: { directory?: string }): Promise<SessionInfo[]>;
   sendPrompt(id: string, i: PromptInput): Promise<void>;
   getStatus(id: string): Promise<SessionStatus>;
-  getMessages(id: string, i?: { limit?: number }): Promise<SessionMessage[]>;
+  getMessages(id: string, i?: { limit?: number; cursor?: string }): Promise<SessionMessage[]>;
+  getMessagesPage(id: string, i?: { limit?: number; cursor?: string }): Promise<{ messages: SessionMessage[]; next?: string }>;
+  getMessage(id: string, messageId: string): Promise<SessionMessage>;
+  listAgents(i?: { directory?: string }): Promise<AgentInfo[]>;
+  listModels(i?: { directory?: string }): Promise<ModelInfo[]>;
+  getDefaultModel(i?: { directory?: string }): Promise<string | undefined>;
   abort(id: string): Promise<void>;
 }
 

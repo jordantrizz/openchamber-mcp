@@ -1,5 +1,6 @@
 import { redactedConfig } from "../config.js";
-import { checkGh, checkGit, checkOpenCode, checkProjectsDir } from "../health.js";
+import { checkGh, checkGit, checkOpenChamberHealth, checkOpenCode, checkProjectsDir } from "../health.js";
+import { loadPackage } from "../package-info.js";
 import { errorResult, okJson } from "./util.js";
 export function register(server, ctx) {
     const { config, deps } = ctx;
@@ -11,17 +12,20 @@ export function register(server, ctx) {
         inputSchema: {},
     }, async () => {
         try {
-            const [projectsDir, git, gh, opencode] = await Promise.all([
+            const [projectsDir, git, gh, opencode, openchamber] = await Promise.all([
                 checkProjectsDir(config),
                 checkGit(config),
                 checkGh(config),
                 checkOpenCode(config, deps.opencode),
+                checkOpenChamberHealth(config),
             ]);
             return okJson({
+                version: loadPackage().version,
                 projectsDir,
                 git,
                 gh,
                 opencode,
+                openchamber,
                 config: redactedConfig(config),
             });
         }

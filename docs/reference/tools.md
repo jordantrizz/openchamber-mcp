@@ -10,7 +10,7 @@ the server restarts.
 
 ## health
 
-Check the server environment: the projects folder, `git`, `gh`, the OpenCode
+Check the server environment and MCP version: the projects folder, `git`, `gh`, the OpenCode
 server and the effective configuration with every secret shown as `set` or
 `unset`. It only probes reachability and auth existence; where `gh` is missing
 it reports `gh.ok: false`.
@@ -176,12 +176,13 @@ Registration is reported but never prevents the session.
 | `agent` | string | no | optional OpenCode agent |
 | `model` | string | no | optional model as `provider/model` |
 | `prompt` | string | no | optional first prompt, sent without waiting |
+| `lead` | boolean | no | write OpenChamber's internal lead marker on create |
 
 ```json
 {"directory": "~/projects/acme-audit", "title": "Audit", "prompt": "Audit these repos for security issues."}
 ```
 
-The result includes `sessionId`, `directory`, `prompted` and an `openchamber`
+The result includes `sessionId`, `directory`, `prompted`, optional `agent`/`model` returned by OpenCode and an `openchamber`
 registration status: `registered`, `not_configured`, `trust_required` or
 `failed`. See [How OpenChamber lists projects](../openchamber.md).
 
@@ -237,10 +238,28 @@ or cut.
 |---|---|---|---|
 | `sessionId` | string | yes | OpenCode session id |
 | `limit` | integer 1..50 | no | number of recent messages (default `10`) |
+| `includeIdle` | boolean | no | include idle markers (default `false`) |
+| `includeReasoning` | boolean | no | include reasoning parts (default `false`) |
+| `includeTools` | boolean | no | include tool parts (default `true`) |
 
 ```json
 {"sessionId": "ses_abc123", "limit": 10}
 ```
+
+
+## agent_list and model_list
+
+List visible agents or chat models for a folder. `agent_list` omits hidden agents.
+`model_list` takes an optional case-insensitive `filter`, a `limit` of 1..50
+(default 20), and reports the default model. `session_create` checks supplied
+agent and model names against these lists when the list request succeeds.
+
+## session_message
+
+Read one message by `sessionId` and `messageId`, one part at a time. `part`
+defaults to the last non-empty text part, `offset` to 0 (Unicode characters), and
+`limit` to 4000 (maximum 20000). The page returns `content` and `nextOffset`;
+null means the part is finished. There is no whole-message cap.
 
 ## session_abort
 

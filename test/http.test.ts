@@ -30,6 +30,11 @@ const stubOpenCode: OpenCodeClient = {
   getStatus: async () => ({ id: "ses_http0001", state: "idle" }),
   getMessages: async () => [],
   abort: async () => {},
+  getMessage: async () => { throw new Error("unused"); },
+  getMessagesPage: async () => ({ messages: [] }),
+  listAgents: async () => [],
+  listModels: async () => [],
+  getDefaultModel: async () => undefined,
 };
 
 function httpConfig(overrides: NodeJS.ProcessEnv = {}) {

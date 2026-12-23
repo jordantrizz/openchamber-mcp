@@ -1,10 +1,12 @@
-import { createRequire } from "node:module";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { JobRegistry } from "./jobs.js";
 import { createOpenCodeClient } from "./opencode/client.js";
+import { loadPackage } from "./package-info.js";
+import { register as registerAgentList } from "./tools/agent-list.js";
 import { register as registerHealth } from "./tools/health.js";
 import { register as registerJobList } from "./tools/job-list.js";
 import { register as registerJobStatus } from "./tools/job-status.js";
+import { register as registerModelList } from "./tools/model-list.js";
 import { register as registerOrgAudit } from "./tools/org-audit.js";
 import { register as registerOrgClone } from "./tools/org-clone.js";
 import { register as registerProjectClone } from "./tools/project-clone.js";
@@ -14,22 +16,10 @@ import { register as registerProjectStart } from "./tools/project-start.js";
 import { register as registerSessionAbort } from "./tools/session-abort.js";
 import { register as registerSessionCreate } from "./tools/session-create.js";
 import { register as registerSessionList } from "./tools/session-list.js";
+import { register as registerSessionMessage } from "./tools/session-message.js";
 import { register as registerSessionMessages } from "./tools/session-messages.js";
 import { register as registerSessionPrompt } from "./tools/session-prompt.js";
 import { register as registerSessionStatus } from "./tools/session-status.js";
-const require = createRequire(import.meta.url);
-function loadPackage() {
-    const candidates = ["../package.json", "../../package.json"];
-    for (const candidate of candidates) {
-        try {
-            return require(candidate);
-        }
-        catch {
-            // try the next path (dist/ vs build-test/src/)
-        }
-    }
-    return { name: "openchamber-mcp", version: "0.3.4" };
-}
 const pkg = loadPackage();
 export function createServer(config, deps) {
     const server = new McpServer({
@@ -44,7 +34,9 @@ export function createServer(config, deps) {
             ...(deps?.sessionWait !== undefined ? { sessionWait: deps.sessionWait } : {}),
         },
     };
+    registerAgentList(server, ctx);
     registerHealth(server, ctx);
+    registerModelList(server, ctx);
     registerJobList(server, ctx);
     registerJobStatus(server, ctx);
     registerOrgAudit(server, ctx);
@@ -56,6 +48,7 @@ export function createServer(config, deps) {
     registerSessionAbort(server, ctx);
     registerSessionCreate(server, ctx);
     registerSessionList(server, ctx);
+    registerSessionMessage(server, ctx);
     registerSessionMessages(server, ctx);
     registerSessionPrompt(server, ctx);
     registerSessionStatus(server, ctx);

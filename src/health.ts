@@ -29,6 +29,7 @@ export interface CommandHealth {
 export interface GhHealth extends CommandHealth {
   authenticated?: boolean;
   login?: string;
+  reason?: "not-logged-in" | "token-invalid" | "missing-scopes" | "network" | "unknown";
   error?: string;
 }
 
@@ -180,11 +181,24 @@ export async function checkGh(
     timeoutMs,
   });
   if (!auth.ok) {
+    const combined = `${auth.stdout}
+${auth.stderr}`;
     const detail = scrubSecrets(firstLine(auth.stderr || auth.stdout), config);
+    const lower = combined.toLowerCase();
+    const reason = lower.includes("not logged")
+      ? "not-logged-in"
+      : lower.includes("token") && (lower.includes("invalid") || lower.includes("rejected") || lower.includes("bad credentials"))
+        ? "token-invalid"
+        : lower.includes("scope")
+          ? "missing-scopes"
+          : /connect|network|timeout|resolve|dial/.test(lower)
+            ? "network"
+            : "unknown";
     return {
       ok: true,
       version: version.stdout.trim(),
       authenticated: false,
+      reason,
       ...(detail ? { error: detail } : {}),
     };
   }
@@ -222,4 +236,42 @@ export async function checkOpenCode(
     ...(health.error !== undefined ? { error: scrubSecrets(health.error, config) } : {}),
     ...(health.reason !== undefined ? { reason: health.reason } : {}),
   };
+}
+
+
+export interface OpenChamberHealth {
+  configured: boolean;
+  url?: string;
+  ok: boolean;
+  authenticated?: boolean;
+  status?: number;
+  reason?: "not-configured" | "incomplete-config" | "token-rejected" | "http-error" | "timeout" | "connection-refused" | "unreachable";
+  error?: string;
+}
+
+export async function checkOpenChamberHealth(config: Config, fetchImpl: typeof fetch = fetch): Promise<OpenChamberHealth> {
+  const base = config.openchamberUrl?.replace(/\/+$/, "");
+  const token = config.openchamberToken;
+  if (!base && !token) return { configured: false, ok: false, reason: "not-configured" };
+  if (!base || !token) return { configured: false, ok: false, reason: "incomplete-config" };
+  const display = redactUrl(base);
+  try {
+    const res = await fetchImpl(`${base}/api/config/settings`, {
+      method: "GET",
+      headers: { accept: "application/json", authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(HEALTH_COMMAND_TIMEOUT_MS),
+    });
+    await res.arrayBuffer().catch(() => undefined);
+    if (res.status === 401 || res.status === 403) {
+      return { configured: true, url: display, ok: false, authenticated: false, status: res.status, reason: "token-rejected" };
+    }
+    if (!res.ok) return { configured: true, url: display, ok: false, status: res.status, reason: "http-error" };
+    return { configured: true, url: display, ok: true, authenticated: true, status: res.status };
+  } catch (err) {
+    const failure = err as { name?: string; message?: string };
+    if (failure?.name === "TimeoutError" || failure?.name === "AbortError") {
+      return { configured: true, url: display, ok: false, reason: "timeout" };
+    }
+    return { configured: true, url: display, ok: false, reason: "unreachable", error: scrubSecrets(failure?.message ?? String(err), config) };
+  }
 }

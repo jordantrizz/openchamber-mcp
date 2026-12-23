@@ -16,11 +16,34 @@ export async function createSessionInFolder(directory, opts, ctx) {
     catch {
         throw new Error(`Refused: ${directory} does not exist`);
     }
+    if (opts.agent !== undefined) {
+        try {
+            const agents = await deps.opencode.listAgents({ directory: resolved });
+            if (!agents.some((a) => a.id === opts.agent))
+                throw new Error(`Unknown agent "${opts.agent}"`);
+        }
+        catch (err) {
+            if (err instanceof Error && err.message.startsWith("Unknown agent"))
+                throw err;
+        }
+    }
+    if (opts.model !== undefined) {
+        try {
+            const models = await deps.opencode.listModels({ directory: resolved });
+            if (!models.some((m) => m.model === opts.model))
+                throw new Error(`Unknown model "${opts.model}"`);
+        }
+        catch (err) {
+            if (err instanceof Error && err.message.startsWith("Unknown model"))
+                throw err;
+        }
+    }
     const session = await deps.opencode.createSession({
         directory: resolved,
         ...(opts.title !== undefined ? { title: opts.title } : {}),
         ...(opts.agent !== undefined ? { agent: opts.agent } : {}),
         ...(opts.model !== undefined ? { model: opts.model } : {}),
+        ...(opts.lead === true ? { lead: true } : {}),
     });
     const openchamber = await registerSessionDirectory(config, {
         sessionId: session.id,
@@ -35,6 +58,10 @@ export async function createSessionInFolder(directory, opts, ctx) {
         sessionId: session.id,
         directory: resolved,
         ...(session.title !== undefined ? { title: session.title } : {}),
+        ...(session.agent !== undefined ? { agent: session.agent } : {}),
+        ...(session.model !== undefined ? { model: session.model } : {}),
+        ...(session.variant !== undefined ? { variant: session.variant } : {}),
+        ...(opts.lead === true ? { lead: true } : {}),
         prompted,
         openchamber,
     };

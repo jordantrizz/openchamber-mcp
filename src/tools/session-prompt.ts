@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { ToolContext } from "../server.js";
-import { trimMessages } from "../trim.js";
+import { readRecentMessages } from "../messages.js";
 import { errorResult, okJson } from "./util.js";
 
 function sleep(ms: number): Promise<void> {
@@ -46,7 +46,7 @@ export function register(server: McpServer, ctx: ToolContext): void {
             await sleep(pollMs);
             status = await deps.opencode.getStatus(sessionId);
           }
-          const messages = trimMessages(await deps.opencode.getMessages(sessionId, { limit: 4 }), { limit: 3 });
+          const messages = await readRecentMessages(deps.opencode, sessionId, { limit: 3 });
           return { state: status.state, messages };
         });
         return okJson({ sessionId, job_id: job.id });

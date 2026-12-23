@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { trimMessages } from "../trim.js";
+import { readRecentMessages } from "../messages.js";
 import { errorResult, okJson } from "./util.js";
 function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -38,7 +38,7 @@ export function register(server, ctx) {
                     await sleep(pollMs);
                     status = await deps.opencode.getStatus(sessionId);
                 }
-                const messages = trimMessages(await deps.opencode.getMessages(sessionId, { limit: 4 }), { limit: 3 });
+                const messages = await readRecentMessages(deps.opencode, sessionId, { limit: 3 });
                 return { state: status.state, messages };
             });
             return okJson({ sessionId, job_id: job.id });

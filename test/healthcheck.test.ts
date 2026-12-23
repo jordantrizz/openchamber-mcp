@@ -27,6 +27,11 @@ const stubOpenCode: OpenCodeClient = {
   getStatus: async () => ({ id: "ses_health0001", state: "idle" }),
   getMessages: async () => [],
   abort: async () => {},
+  getMessage: async () => { throw new Error("unused"); },
+  getMessagesPage: async () => ({ messages: [] }),
+  listAgents: async () => [],
+  listModels: async () => [],
+  getDefaultModel: async () => undefined,
 };
 
 test("healthcheck passes while the HTTP server answers 401 without a token", async () => {

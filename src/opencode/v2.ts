@@ -9,6 +9,8 @@ import {
   type SessionInfo,
   type SessionMessage,
   type SessionStatus,
+  type AgentInfo,
+  type ModelInfo,
 } from "./types.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -34,6 +36,12 @@ function parseModel(model: string): { providerID: string; id: string } {
   return { providerID: model.slice(0, slash), id: model.slice(slash + 1) };
 }
 
+function modelString(raw: unknown): { model?: string; variant?: string } {
+  if (!isRecord(raw) || typeof raw.providerID !== "string" || typeof raw.id !== "string") return {};
+  const model = `${raw.providerID}/${raw.id}`;
+  return { model, ...(typeof raw.variant === "string" ? { variant: raw.variant } : {}) };
+}
+
 function mapSession(raw: unknown): SessionInfo {
   if (!isRecord(raw) || typeof raw.id !== "string") {
     throw new Error("OpenCode returned a session without an id");
@@ -43,12 +51,15 @@ function mapSession(raw: unknown): SessionInfo {
   const directory = typeof location.directory === "string" ? location.directory : "";
   const createdAt = isoFromMs(time.created);
   const updatedAt = isoFromMs(time.updated);
+  const model = modelString(raw.model);
   return {
     id: raw.id,
     ...(typeof raw.title === "string" ? { title: raw.title } : {}),
     directory,
     ...(createdAt !== undefined ? { createdAt } : {}),
     ...(updatedAt !== undefined ? { updatedAt } : {}),
+    ...(typeof raw.agent === "string" ? { agent: raw.agent } : {}),
+    ...model,
   };
 }
 
@@ -234,6 +245,7 @@ export class OpenCodeV2Client implements OpenCodeClient {
     if (input.title !== undefined) body.title = input.title;
     if (input.agent !== undefined) body.agent = input.agent;
     if (input.model !== undefined) body.model = parseModel(input.model);
+    if (input.lead === true) body.metadata = { openchamber: { lead: { at: Date.now() } } };
     const response = await this.requestJson("POST", "/api/session", body);
     if (!isRecord(response)) throw new Error("OpenCode returned an empty create-session response");
     return mapSession(response.data);
@@ -260,25 +272,33 @@ export class OpenCodeV2Client implements OpenCodeClient {
     const active = await this.requestJson("GET", "/api/session/active");
     const data = isRecord(active) && isRecord(active.data) ? active.data : {};
     const entry = data[id];
-    if (isRecord(entry) && entry.type === "running") {
-      return { id, state: "busy", detail: "running" };
+    const busy = isRecord(entry) && entry.type === "running";
+    let info: Record<string, unknown> = {};
+    try {
+      const record = await this.requestJson("GET", `/api/session/${encodeURIComponent(id)}`);
+      info = isRecord(record) && isRecord(record.data) ? record.data : {};
+    } catch (err) {
+      if (!busy) throw err;
     }
-    const record = await this.requestJson("GET", `/api/session/${encodeURIComponent(id)}`);
-    const info = isRecord(record) && isRecord(record.data) ? record.data : {};
-    if (info.outcome === "failed") {
-      return { id, state: "error", detail: "failed" };
-    }
+    const model = modelString(info.model);
+    const meta = {
+      ...(typeof info.agent === "string" ? { agent: info.agent } : {}),
+      ...model,
+    };
+    if (busy) return { id, state: "busy", detail: "running", ...meta };
+    if (info.outcome === "failed") return { id, state: "error", detail: "failed", ...meta };
     return {
       id,
       state: "idle",
       ...(typeof info.outcome === "string" ? { detail: info.outcome } : {}),
+      ...meta,
     };
   }
 
-  async getMessages(id: string, input: { limit?: number } = {}): Promise<SessionMessage[]> {
-    // order applies to the first page only: desc returns the newest messages, so a long
-    // session's latest ones are not hidden behind older pages. limit is 1..200 on the server.
-    const params = new URLSearchParams({ order: "desc" });
+  async getMessagesPage(id: string, input: { limit?: number; cursor?: string } = {}): Promise<{ messages: SessionMessage[]; next?: string }> {
+    const params = new URLSearchParams();
+    if (input.cursor !== undefined) params.set("cursor", input.cursor);
+    else params.set("order", "desc");
     if (input.limit !== undefined) params.set("limit", String(input.limit));
     const path = `/api/session/${encodeURIComponent(id)}/message?${params.toString()}`;
     const response = await this.requestJson("GET", path);
@@ -288,8 +308,63 @@ export class OpenCodeV2Client implements OpenCodeClient {
       const message = mapMessage(raw);
       if (message) messages.push(message);
     }
-    // Callers get oldest to newest.
-    return messages.reverse();
+    const cursor = isRecord(response) && isRecord(response.cursor) ? response.cursor : {};
+    const next = typeof cursor.next === "string" ? cursor.next : undefined;
+    return { messages: messages.reverse(), ...(next !== undefined ? { next } : {}) };
+  }
+
+  async getMessages(id: string, input: { limit?: number; cursor?: string } = {}): Promise<SessionMessage[]> {
+    return (await this.getMessagesPage(id, input)).messages;
+  }
+
+
+  private locationPath(path: string, directory?: string): string {
+    return directory === undefined ? path : `${path}?location[directory]=${encodeURIComponent(directory)}`;
+  }
+
+  async getMessage(id: string, messageId: string): Promise<SessionMessage> {
+    const response = await this.requestJson("GET", `/api/session/${encodeURIComponent(id)}/message/${encodeURIComponent(messageId)}`);
+    const raw = isRecord(response) ? response.data : undefined;
+    const message = mapMessage(raw);
+    if (!message) throw new Error("OpenCode returned an empty message response");
+    return message;
+  }
+
+  async listAgents(input: { directory?: string } = {}): Promise<AgentInfo[]> {
+    const response = await this.requestJson("GET", this.locationPath("/api/agent", input.directory));
+    const data = isRecord(response) && Array.isArray(response.data) ? response.data : [];
+    return data.flatMap((raw) => {
+      if (!isRecord(raw) || typeof raw.id !== "string") return [];
+      const model = modelString(raw.model).model;
+      return [{
+        id: raw.id,
+        ...(typeof raw.name === "string" ? { name: raw.name } : {}),
+        ...(typeof raw.description === "string" ? { description: raw.description } : {}),
+        ...(typeof raw.mode === "string" ? { mode: raw.mode } : {}),
+        ...(typeof raw.hidden === "boolean" ? { hidden: raw.hidden } : {}),
+        ...(model !== undefined ? { model } : {}),
+      }];
+    });
+  }
+
+  async listModels(input: { directory?: string } = {}): Promise<ModelInfo[]> {
+    const response = await this.requestJson("GET", this.locationPath("/api/model", input.directory));
+    const data = isRecord(response) && Array.isArray(response.data) ? response.data : [];
+    return data.flatMap((raw) => {
+      if (!isRecord(raw) || typeof raw.providerID !== "string" || typeof raw.modelID !== "string") return [];
+      const limit = isRecord(raw.limit) && typeof raw.limit.context === "number" ? raw.limit.context : undefined;
+      return [{
+        model: `${raw.providerID}/${raw.modelID}`,
+        ...(typeof raw.name === "string" ? { name: raw.name } : {}),
+        ...(limit !== undefined ? { context: limit } : {}),
+      }];
+    });
+  }
+
+  async getDefaultModel(input: { directory?: string } = {}): Promise<string | undefined> {
+    const response = await this.requestJson("GET", this.locationPath("/api/model/default", input.directory));
+    const data = isRecord(response) ? response.data : undefined;
+    return modelString(data).model;
   }
 
   async abort(id: string): Promise<void> {

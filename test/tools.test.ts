@@ -95,9 +95,11 @@ after(async () => {
 test("tools/list lists the tools with Example in each description", async () => {
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map((t) => t.name).sort(), [
+    "agent_list",
     "health",
     "job_list",
     "job_status",
+    "model_list",
     "org_audit",
     "org_clone",
     "project_clone",
@@ -107,6 +109,7 @@ test("tools/list lists the tools with Example in each description", async () => 
     "session_abort",
     "session_create",
     "session_list",
+    "session_message",
     "session_messages",
     "session_prompt",
     "session_status",

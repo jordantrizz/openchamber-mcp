@@ -38,6 +38,7 @@ export function loadConfig(env = process.env) {
         httpHost: env.MCP_HTTP_HOST && env.MCP_HTTP_HOST.length > 0 ? env.MCP_HTTP_HOST : "127.0.0.1",
         httpPort: port,
         httpToken: optional(env.MCP_HTTP_TOKEN),
+        startupChecks: env.STARTUP_CHECKS?.trim().toLowerCase() !== "off",
     };
 }
 export function redactedConfig(c) {

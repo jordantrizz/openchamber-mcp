@@ -1,4 +1,8 @@
-# How OpenChamber lists projects
+---
+title: How OpenChamber lists projects
+description: Why a new session folder is not automatically an OpenChamber project, and how openchamber-mcp registers it through OpenChamber's API.
+slug: /reference/openchamber-projects
+---
 
 ## Answer
 
@@ -34,26 +38,27 @@ OpenCode's `GET /api/project` list:
   token can be used. The sidecar UI password comes from OpenChamber's own
   configuration/run state, not from OpenCode's basic-auth password.
 
-## What openchamber-mcp must do
+## What openchamber-mcp does
 
-After creating a session in a folder, openchamber-mcp should register the folder
-with OpenChamber when OpenChamber configuration is available:
+After creating a session in a folder, `session_create` calls
+`registerSessionDirectory`. When `OPENCHAMBER_URL` and `OPENCHAMBER_TOKEN` are
+both set it:
 
-1. If an OpenChamber URL and credentials are configured (for example
-   `OPENCHAMBER_URL` plus a UI password or client token), authenticate to
-   OpenChamber and call
-   `POST {OPENCHAMBER_URL}/api/projects/session-directory` with
-   `{"sessionId": "<new session id>", "directory": "<folder>"}`.
-2. If OpenChamber is not configured or the call is not possible, the session
-   still exists in OpenCode and the folder appears in OpenCode's
-   `GET {OPENCODE_URL}/api/project`; report that OpenChamber registration was not
-   performed so the user can add the folder in the OpenChamber UI.
-3. Handle OpenChamber's `403` trust response (`opencode_trust_required`) by
-   reporting that the folder needs to be trusted in OpenChamber before it can be
-   registered, rather than retrying blindly.
+1. Sends `POST {OPENCHAMBER_URL}/api/projects/session-directory` with a bearer
+   token and body `{"sessionId": "<new session id>", "directory": "<folder>"}`.
+2. On success reports `status: "registered"` with the returned directory.
+3. If OpenChamber is not configured, the session still exists in OpenCode and
+   the folder appears in OpenCode's `GET {OPENCODE_URL}/api/project`; the
+   result reports `status: "not_configured"` so the user can add the folder in
+   the OpenChamber UI.
+4. On OpenChamber's `403` trust response (`code: "opencode_trust_required"`)
+   reports `status: "trust_required"` with the folder that needs to be trusted
+   in OpenChamber before it can be registered, rather than retrying blindly.
+5. Reports any other failure as `status: "failed"` with the HTTP status or a
+   message with the token scrubbed; the session and any prompt are kept.
 
-This becomes a task in `20261216-ocmcp-3-sessions` when Phase 3 (sessions) is
-implemented.
+See [Configuration](./getting-started/configuration.md) for the two variables
+and the [tool reference](./reference/tools.md) for the `session_create` result.
 
 ## How this was checked
 

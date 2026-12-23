@@ -1,7 +1,11 @@
-# OpenCode HTTP API (v2)
+---
+title: OpenCode HTTP API (v2)
+description: The OpenCode v2 HTTP routes used by openchamber-mcp, verified against a live OpenCode 2.5.1 server.
+slug: /reference/opencode-api
+---
 
 Routes confirmed against a live OpenCode 2.5.1 server on 2026-12-16 and the
-captured spec in [`opencode-openapi.json`](opencode-openapi.json). All examples use
+captured spec in [`opencode-openapi.json`](https://github.com/jordantrizz/openchamber-mcp/blob/main/docs/opencode-openapi.json). All examples use
 placeholders: `{OPENCODE_URL}`, `ses_…`, `msg_…`, `/path/to/project`.
 
 ## Server and auth

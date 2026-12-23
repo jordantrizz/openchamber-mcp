@@ -11,7 +11,7 @@ function shQuote(value: string): string {
 export async function makeFakeGh(
   dir: string,
   repos: OwnerRepo[],
-  opts: { failWith?: string } = {},
+  opts: { failWith?: string; authFailWith?: string; login?: string } = {},
 ): Promise<string> {
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, "repos.json"), JSON.stringify(repos), "utf8");
@@ -19,6 +19,11 @@ export async function makeFakeGh(
     opts.failWith !== undefined
       ? `  printf '%s\\n' ${shQuote(opts.failWith)} >&2\n  exit 1\n`
       : "";
+  const login = opts.login ?? "fake-user";
+  const authBlock =
+    opts.authFailWith !== undefined
+      ? `  printf '%s\\n' ${shQuote(opts.authFailWith)} >&2\n  exit 1\n`
+      : `  printf '%s\\n' ${shQuote(`Logged in to github.com account ${login} (keyring)`)} >&2\n  exit 0\n`;
   const script = `#!/bin/sh
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 printf '%s\\n' "$*" >> "$DIR/calls.log"
@@ -30,6 +35,9 @@ if [ "$1" = "--version" ]; then
   exit 0
 fi
 if [ "$1" = "auth" ]; then
+${authBlock}fi
+if [ "$1" = "api" ] && [ "$2" = "user" ]; then
+  printf '%s\\n' ${shQuote(login)}
   exit 0
 fi
 if [ "$1" = "repo" ] && [ "$2" = "list" ]; then

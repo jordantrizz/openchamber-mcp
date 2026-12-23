@@ -201,8 +201,29 @@ export class OpenCodeV2Client implements OpenCodeClient {
         ...(version !== undefined ? { version } : {}),
       };
     } catch (err) {
+      const failure = err as { name?: string; message?: string; code?: string; cause?: unknown };
+      const cause = isRecord(failure?.cause) ? failure.cause : undefined;
+      const code =
+        typeof failure?.code === "string"
+          ? failure.code
+          : typeof cause?.code === "string"
+            ? cause.code
+            : undefined;
+      const timedOut =
+        failure?.name === "TimeoutError" ||
+        failure?.name === "AbortError" ||
+        code === "ETIMEDOUT" ||
+        code === "UND_ERR_CONNECT_TIMEOUT" ||
+        code === "UND_ERR_HEADERS_TIMEOUT" ||
+        code === "UND_ERR_BODY_TIMEOUT";
+      if (timedOut) {
+        return { ok: false, error: "request timed out", reason: "timeout" };
+      }
+      if (code === "ECONNREFUSED") {
+        return { ok: false, error: "connection refused", reason: "connection-refused" };
+      }
       const message = err instanceof Error ? err.message : String(err);
-      return { ok: false, error: scrub(message, this.config) };
+      return { ok: false, error: scrub(message, this.config), reason: "network" };
     }
   }
 

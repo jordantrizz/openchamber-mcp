@@ -3,6 +3,7 @@ export interface OpenCodeHealth {
   status?: number;
   version?: string;
   error?: string;
+  reason?: "connection-refused" | "timeout" | "network";
 }
 
 export interface SessionInfo {

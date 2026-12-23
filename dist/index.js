@@ -3,6 +3,12 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { loadConfig } from "./config.js";
 import { startHttpServer } from "./http.js";
 import { createServer } from "./server.js";
+import { runStartupChecks } from "./startup-checks.js";
+function startChecks(config) {
+    if (!config.startupChecks)
+        return;
+    void runStartupChecks(config).catch(() => undefined);
+}
 async function main() {
     const config = loadConfig();
     if (config.transport === "http") {
@@ -11,6 +17,7 @@ async function main() {
             process.exit(2);
         }
         const handle = await startHttpServer(config);
+        startChecks(config);
         const stop = () => {
             void handle.close().finally(() => process.exit(0));
         };
@@ -21,6 +28,7 @@ async function main() {
     const server = createServer(config);
     const transport = new StdioServerTransport();
     await server.connect(transport);
+    startChecks(config);
 }
 main().catch((err) => {
     const message = err instanceof Error ? err.message : String(err);

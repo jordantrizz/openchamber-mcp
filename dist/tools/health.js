@@ -1,20 +1,6 @@
-import { execFile } from "node:child_process";
-import fs from "node:fs/promises";
-import { promisify } from "node:util";
 import { redactedConfig } from "../config.js";
+import { checkGh, checkGit, checkOpenCode, checkProjectsDir } from "../health.js";
 import { errorResult, okJson } from "./util.js";
-const execFileAsync = promisify(execFile);
-async function checkCommand(bin, args) {
-    try {
-        const { stdout } = await execFileAsync(bin, args, {
-            env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-        });
-        return { ok: true, stdout: String(stdout) };
-    }
-    catch {
-        return { ok: false, stdout: "" };
-    }
-}
 export function register(server, ctx) {
     const { config, deps } = ctx;
     server.registerTool("health", {
@@ -25,39 +11,14 @@ export function register(server, ctx) {
         inputSchema: {},
     }, async () => {
         try {
-            let exists = false;
-            let writable = false;
-            try {
-                const stat = await fs.stat(config.projectsDir);
-                exists = stat.isDirectory();
-                if (exists) {
-                    await fs.access(config.projectsDir, fs.constants.W_OK);
-                    writable = true;
-                }
-            }
-            catch {
-                // missing or unreadable folder is reported as exists/writable false
-            }
-            const gitCheck = await checkCommand(config.gitBin, ["--version"]);
-            const git = {
-                ok: gitCheck.ok,
-                ...(gitCheck.ok ? { version: gitCheck.stdout.trim() } : {}),
-            };
-            const ghVersion = await checkCommand(config.ghBin, ["--version"]);
-            const gh = { ok: ghVersion.ok };
-            if (ghVersion.ok) {
-                const auth = await checkCommand(config.ghBin, ["auth", "status"]);
-                gh.authenticated = auth.ok;
-            }
-            const health = await deps.opencode.health();
-            const opencode = {
-                url: config.opencodeUrl,
-                ok: health.ok,
-                ...(health.status !== undefined ? { status: health.status } : {}),
-                ...(health.error !== undefined ? { error: health.error } : {}),
-            };
+            const [projectsDir, git, gh, opencode] = await Promise.all([
+                checkProjectsDir(config),
+                checkGit(config),
+                checkGh(config),
+                checkOpenCode(config, deps.opencode),
+            ]);
             return okJson({
-                projectsDir: { path: config.projectsDir, exists, writable },
+                projectsDir,
                 git,
                 gh,
                 opencode,

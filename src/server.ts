@@ -30,7 +30,7 @@ function loadPackage(): { name: string; version: string } {
       // try the next path (dist/ vs build-test/src/)
     }
   }
-  return { name: "openchamber-mcp", version: "0.3.0" };
+  return { name: "openchamber-mcp", version: "0.3.1" };
 }
 
 const pkg = loadPackage();

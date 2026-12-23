@@ -21,6 +21,14 @@ test("loadConfig applies defaults", () => {
   assert.equal(config.httpHost, "127.0.0.1");
   assert.equal(config.httpPort, 3333);
   assert.equal(config.httpToken, undefined);
+  assert.equal(config.startupChecks, true);
+});
+
+test("loadConfig disables startup checks only for STARTUP_CHECKS=off", () => {
+  assert.equal(loadConfig({ STARTUP_CHECKS: "off" }).startupChecks, false);
+  assert.equal(loadConfig({ STARTUP_CHECKS: " OFF " }).startupChecks, false);
+  assert.equal(loadConfig({ STARTUP_CHECKS: "on" }).startupChecks, true);
+  assert.equal(loadConfig({ STARTUP_CHECKS: "" }).startupChecks, true);
 });
 
 test("loadConfig parses ALLOWED_OWNERS", () => {

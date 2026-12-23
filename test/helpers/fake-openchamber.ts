@@ -52,6 +52,10 @@ export async function startFakeOpenChamber(
       }
 
       const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+      if (pathname === "/api/config/settings" && req.method === "GET") {
+        send(200, { projects: [] });
+        return;
+      }
       if (pathname === "/api/projects/session-directory" && req.method === "POST") {
         if (opts.failWith !== undefined) {
           send(opts.failWith, { error: "fake failure" });
